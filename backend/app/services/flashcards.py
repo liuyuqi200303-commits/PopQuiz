@@ -9,6 +9,7 @@ from backend.app.db.notes import NoteStore
 from backend.app.domain.models import PracticeError, Question
 from backend.app.domain.notes import MAX_EXCERPTS, NoteExcerpt
 from .notes import note_body
+from .run_log import step
 
 CARD_COUNT = 3
 
@@ -26,16 +27,17 @@ def generate_flashcards(
     selected = {}
     label = topic
     if note_id:
-        excerpts = [excerpt for excerpt in (notes.excerpts(note_id) if notes else ()) if note_body(excerpt)]
-        if not excerpts:
-            raise PracticeError("找不到这份笔记的可用正文。", retryable=False)
+        with step("读取知识卡笔记"):
+            excerpts = [excerpt for excerpt in (notes.excerpts(note_id) if notes else ()) if note_body(excerpt)]
+            if not excerpts:
+                raise PracticeError("找不到这份笔记的可用正文。", retryable=False)
         count = min(len(excerpts), MAX_EXCERPTS)
         # Sample across the note, including the first and last excerpt.
         positions = [i * (len(excerpts) - 1) // max(1, count - 1) for i in range(count)]
         selected = {f"S{i}": excerpts[index] for i, index in enumerate(positions, start=1)}
         label = excerpts[0].name
 
-    with tracing_context(enabled=False):
+    with tracing_context(enabled=False), step("生成卡片草稿"):
         response = model.draft_flashcards(topic, selected, vocabulary_only=vocabulary_only)
     items = response.get("cards")
     error = "模型没有返回三张有效且不同的知识卡，请重试。"

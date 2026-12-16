@@ -7,6 +7,7 @@ import unicodedata
 from backend.app.db.history import HistoryStore
 from backend.app.domain.history import LearningTools
 from backend.app.domain.models import QUESTION_TITLE_LENGTH, ReviewResult
+from .run_log import step
 
 LOOKBACK_DAYS = 30
 REVIEW_LIMIT = 20
@@ -61,7 +62,19 @@ def recent_mistakes(history: HistoryStore, goal: str, focus: str) -> list[dict]:
 
 
 def bind_learning_tools(history: HistoryStore, goal: str, focus: str) -> LearningTools:
+    def weak_topics() -> dict:
+        with step("get_weak_topics") as event:
+            topics = repeated_topics(history, goal, focus)
+            event.detail = f"找到 {len(topics)} 个薄弱技能"
+            return {"需要复习的技能": topics}
+
+    def mistakes() -> dict:
+        with step("get_recent_mistakes") as event:
+            items = recent_mistakes(history, goal, focus)
+            event.detail = f"找到 {len(items)} 道近期错题"
+            return {"近期错题": items}
+
     return {
-        "get_weak_topics": lambda: {"需要复习的技能": repeated_topics(history, goal, focus)},
-        "get_recent_mistakes": lambda: {"近期错题": recent_mistakes(history, goal, focus)},
+        "get_weak_topics": weak_topics,
+        "get_recent_mistakes": mistakes,
     }

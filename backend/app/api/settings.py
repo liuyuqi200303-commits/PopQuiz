@@ -158,6 +158,11 @@ def settings_routes(
             model_environment = ModelEnvironment(model_environment.name, "missing_key", "请展开「个人模型密钥」进行配置。")
         return RuntimeEnvironment(model_environment, inspect_docker() if check_docker and not account_scoped else None)
 
+    @router.get("/v1/settings/runs", dependencies=[Depends(verify_session)])
+    def recent_runs(response: Response) -> list[dict]:
+        response.headers["Cache-Control"] = "no-store"
+        return practice.runs.recent()
+
     @router.post("/v1/settings/directions")
     def directions(body: DirectionRequest, request: Request) -> dict[str, tuple[str, ...]]:
         verify_session(request)

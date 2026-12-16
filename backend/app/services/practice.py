@@ -31,6 +31,7 @@ from .flashcards import FlashcardAuthor, generate_flashcards
 from .hybrid_notes import search_hybrid_notes
 from .notes import search_notes
 from .practice_skills import register_skills
+from .run_log import RunLog, step
 
 
 class ModelGateway(CodeAuthor, FlashcardAuthor, Protocol):
@@ -67,6 +68,7 @@ class PracticeService:
         cards: FlashcardStore | None = None,
     ) -> None:
         self.model = model
+        self.runs = RunLog()
         self.history = history
         self.notes = notes
         self.embedder = embedder
@@ -85,7 +87,8 @@ class PracticeService:
             self.__dict__.pop(workflow, None)
 
     def create_flashcards(self, *, topic: str = "", note_id: str = "", vocabulary_only: bool = False):
-        return generate_flashcards(self.model, self.notes, topic=topic, note_id=note_id, vocabulary_only=vocabulary_only)
+        with self.runs.task("生成知识卡"):
+            return generate_flashcards(self.model, self.notes, topic=topic, note_id=note_id, vocabulary_only=vocabulary_only)
 
     def code_exercise(self, code_id: str) -> CodeExercise | None:
         with self._code_lock:
@@ -102,9 +105,13 @@ class PracticeService:
     def _retrieve_notes(self, goal: str, focus: str, hybrid: bool) -> tuple[NoteExcerpt, ...]:
         if self.notes is None:
             return ()
-        if hybrid and self.embedder is not None:
-            return search_hybrid_notes(self.notes, self.embedder, goal, focus)
-        return search_notes(self.notes, goal, focus)
+        with step("检索笔记") as event:
+            if hybrid and self.embedder is not None:
+                excerpts = search_hybrid_notes(self.notes, self.embedder, goal, focus)
+            else:
+                excerpts = search_notes(self.notes, goal, focus)
+            event.detail = f"命中 {len(excerpts)} 个片段"
+            return excerpts
 
     def generate_questions(self, goal: str) -> tuple[Question, ...]:
         return self._generate({"goal": goal})
@@ -121,11 +128,15 @@ class PracticeService:
             topic = choice(tuple(CODE_TOPIC_TAGS))
             fallback = tuple(sample(CODE_QUESTIONS, k=len(CODE_QUESTIONS)))
         goal = f"只练习 Python 基础技能「{CODE_TOPICS[topic]}」。出一道可独立完成的短函数题。"
-        try:
-            with tracing_context(enabled=False):
-                exercise = generate_checked_code(self.model, goal)
-        except PracticeError:
-            return fallback
+        with self.runs.task("准备 Python 代码题", role="generation") as task, tracing_context(enabled=False):
+            try:
+                with step("生成并验证代码题"):
+                    exercise = generate_checked_code(self.model, goal)
+            except PracticeError:
+                task.detail = "已回退到内置题"
+                task.outcome = "fallback"
+                return fallback
+            task.detail = "已验证生成题"
         with self._code_lock:
             self._code_exercises[exercise.question.code_id] = exercise
             if len(self._code_exercises) > 64:
@@ -141,25 +152,30 @@ class PracticeService:
         })
 
     def _generate(self, request: GenerationInput) -> tuple[Question, ...]:
-        with tracing_context(enabled=False):
+        with self.runs.task("主题出题", role="generation") as task, tracing_context(enabled=False):
             state = self._generation_workflow.invoke(request)
-        if "error" in state:
-            error = state["error"]
-            raise PracticeError(error["message"], retryable=error["retryable"])
-        return tuple(Question(**record) for record in state["questions"])
+            if "error" in state:
+                error = state["error"]
+                task.detail = f"失败阶段 · {error['stage']}"
+                raise PracticeError(error["message"], retryable=error["retryable"])
+            questions = tuple(Question(**record) for record in state["questions"])
+            task.detail = f"已生成 {len(questions)} 题"
+            return questions
 
     def review(self, question_prompt: str, reference: str, answer: str) -> ReviewResult:
-        return self.model.review(question_prompt, reference, answer)
+        with self.runs.task("答案点评"), step("模型点评", role="reviewer"):
+            return self.model.review(question_prompt, reference, answer)
 
     def review_code(self, context: dict) -> ReviewResult:
-        with tracing_context(enabled=False):
+        with self.runs.task("代码点评"), tracing_context(enabled=False), step("根据判题结果点评", role="reviewer"):
             return self.model.review_code(context)
 
     def review_open_answer(
         self, prompt: str, example: str, answer: str, rubric: tuple[str, ...],
     ) -> ReviewResult:
         criteria = rubric or ("是否完成题目要求", "内容是否清楚且有依据", "表达是否清晰")
-        return replace(self.model.review_by_rubric(prompt, criteria, answer), example_answer=example)
+        with self.runs.task("开放题点评"), step("按评分标准点评", role="reviewer"):
+            return replace(self.model.review_by_rubric(prompt, criteria, answer), example_answer=example)
 
     @cached_property
     def _reference_workflow(self):
@@ -168,14 +184,21 @@ class PracticeService:
     def review_with_verified_reference(
         self, prompt: str, reference: str, answer: str, *, tags: tuple[str, ...] = (),
     ) -> ReviewResult:
-        with tracing_context(enabled=False):
+        with self.runs.task("客观题核验与点评", role="verification") as task, tracing_context(enabled=False):
             state = self._reference_workflow.invoke({"prompt": prompt, "reference": reference})
-        verified = state.get("verified_reference")
-        if not verified:
-            return ReviewResult(confirmation_reason=state["confirmation_reason"])
+            verified = state.get("verified_reference")
+            if not verified:
+                task.detail = "参考答案未核实"
+                return ReviewResult(confirmation_reason=state["confirmation_reason"])
+            return self._grade_verified(prompt, verified, answer, tags)
+
+    def _grade_verified(
+        self, prompt: str, verified: str, answer: str, tags: tuple[str, ...],
+    ) -> ReviewResult:
         parser = objective_answer_parser(prompt)
         if parser is not None:
-            expected, actual = parser(verified), parser(answer)
+            with step("程序判分"):
+                expected, actual = parser(verified), parser(answer)
             if expected is None:
                 return ReviewResult(confirmation_reason="核验后的答案无法转换为可判分格式，本题暂不判断正误。")
             if actual is None:
@@ -185,7 +208,8 @@ class PracticeService:
                                     feedback_separated=True, correct_points=("你的答案与核实后的参考答案一致。",))
             return ReviewResult(verified_reference=verified, objective_verdict="incorrect", feedback_separated=True,
                                 supplement_points=("你的答案与核实后的参考答案不一致。",), weak_topics=tags)
-        return replace(self.review(prompt, verified, answer), verified_reference=verified)
+        with step("模型点评", role="reviewer"):
+            return replace(self.model.review(prompt, verified, answer), verified_reference=verified)
 
     @cached_property
     def _audit_workflow(self):
@@ -199,7 +223,14 @@ class PracticeService:
         return AuditResult(state["question"], state["independent_answer"], state["decision"])
 
     def suggest_directions(self, goal: str) -> tuple[str, ...]:
-        raw = self.model.suggest_direction_candidates(goal)
+        with self.runs.task("推荐学习方向"):
+            with step("生成推荐方向"):
+                raw = self.model.suggest_direction_candidates(goal)
+            with step("校验推荐方向"):
+                return self._parse_directions(raw)
+
+    @staticmethod
+    def _parse_directions(raw: str) -> tuple[str, ...]:
         try:
             payload = json.loads(raw)
             directions = payload.get("directions") if isinstance(payload, dict) else None

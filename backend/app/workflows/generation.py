@@ -10,6 +10,7 @@ from backend.app.domain.history import LearningTools
 from backend.app.domain.models import PracticeError
 from backend.app.domain.notes import EvidenceIssues, NoteExcerpt, SourceMaterial
 from backend.app.services.question_validation import inspect_note_candidates, parse_questions, validate_note_repairs
+from backend.app.services.run_log import step
 
 
 class GenerationError(TypedDict):
@@ -42,10 +43,11 @@ class GenerationState(GenerationInput, GenerationUpdate):
 def _validate_candidates(state: GenerationState, *, can_repair: bool = False) -> GenerationUpdate:
     citations = state.get("citations")
     try:
-        if citations and can_repair:
-            questions, incomplete = inspect_note_candidates(state["candidate_json"], citations)
-        else:
-            questions, incomplete = parse_questions(state["candidate_json"], citations), {}
+        with step("校验候选题"):
+            if citations and can_repair:
+                questions, incomplete = inspect_note_candidates(state["candidate_json"], citations)
+            else:
+                questions, incomplete = parse_questions(state["candidate_json"], citations), {}
     except PracticeError as exc:
         return {"error": {"stage": "validate", "message": str(exc), "retryable": exc.retryable}}
     serialized = [asdict(question) for question in questions]
@@ -84,8 +86,10 @@ def build_generation_workflow(
             sources = {f"S{number}": excerpt for number, excerpt in enumerate(excerpts, start=1)}
             if sources:
                 options["note_sources"] = sources
+            with step("生成候选题", role="author"):
+                batch = generate_candidate_batch(state["goal"], **options)
             return {
-                "candidate_json": generate_candidate_batch(state["goal"], **options),
+                "candidate_json": batch,
                 "citations": {key: {"citation": excerpt.citation, "text": excerpt.text} for key, excerpt in sources.items()},
             }
         except PracticeError as exc:
@@ -103,7 +107,11 @@ def build_generation_workflow(
             selected = ({number: candidates[number - 1] for number in state["repair_issues"]} if repaired
                         else {number: question for number, question in enumerate(candidates, start=1)
                               if number not in incomplete})
-            issues = verify_sourced_answers(selected) if selected else {}
+            issues = {}
+            if selected:
+                with step("复核笔记依据" if repaired else "核验笔记依据") as event:
+                    issues = verify_sourced_answers(selected)
+                    event.detail = f"核验 {len(selected)} 题，发现 {len(issues)} 题有问题"
             if not repaired:
                 issues = {**incomplete, **issues}
             if not issues:
@@ -124,9 +132,11 @@ def build_generation_workflow(
         try:
             if repair_sourced_answers is None:
                 raise PracticeError("当前模型未接入笔记依据修复。", retryable=False)
-            repairs = repair_sourced_answers(selected, issues, state["citations"])
-            repaired = validate_note_repairs(state["candidate_json"], state["citations"], repairs, set(issues),
-                                             incomplete=incomplete)
+            with step("定向修复与校验") as event:
+                event.detail = f"修复 {len(selected)} 题"
+                repairs = repair_sourced_answers(selected, issues, state["citations"])
+                repaired = validate_note_repairs(state["candidate_json"], state["citations"], repairs, set(issues),
+                                                 incomplete=incomplete)
             return {"candidates": [asdict(question) for question in repaired]}
         except PracticeError as exc:
             return {"error": {"stage": "repair_evidence", "message": str(exc), "retryable": exc.retryable}}

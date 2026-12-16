@@ -38,6 +38,12 @@ def test_shared_accounts_and_device_reminders() -> None:
 
             save_login(alice, "alice")
             save_login(bob, "bob")
+            runs = f"{settings}/runs"
+            assert device.get(runs).status_code == 401
+            alice.post(f"{settings}/directions", json={"goal": "私有目标"}).raise_for_status()
+            records = alice.get(runs).raise_for_status()
+            assert records.json()[0]["name"] == "推荐学习方向" and "私有目标" not in records.text
+            assert bob.get(runs).json() == []
             assert device.post("/v1/auth/register", json=credentials("ALICE")).status_code == 409
             assert device.post("/v1/auth/login", json={**credentials("bob"), "password": "wrong-pass"}).status_code == 401
             assert alice.get(settings, headers={"Origin": "https://different.test"}).status_code == 403

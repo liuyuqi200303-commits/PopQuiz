@@ -8,6 +8,7 @@ import { FavoritesPage } from "./FavoritesPage";
 import { FlashcardBuilder } from "./FlashcardBuilder";
 import { NotesPage } from "./NotesPage";
 import { RuntimeStatus } from "./RuntimeStatus";
+import { RunsPage } from "./RunsPage";
 
 const phaseLabel = {
   paused: "已暂停",
@@ -29,7 +30,7 @@ export function App({ account, modelKey }: {
   account?: { username: string; logout: () => Promise<void> };
   modelKey: ReactNode;
 }) {
-  const [page, setPage] = useState<"settings" | "history" | "favorites" | "notes">("settings");
+  const [page, setPage] = useState<"settings" | "history" | "favorites" | "notes" | "runs">("settings");
   const [status, setStatus] = useState<ScheduleStatus | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -177,6 +178,8 @@ export function App({ account, modelKey }: {
                     disabled={status === null || closed}>收藏夹</button>
             <button aria-current={page === "notes" ? "page" : undefined} onClick={() => setPage("notes")}
                     disabled={status === null || closed}>本地笔记</button>
+            <button aria-current={page === "runs" ? "page" : undefined} onClick={() => setPage("runs")}
+                    disabled={status === null || closed}>运行记录</button>
           </nav>
           {account ? <div className="local"><span>{account.username}</span>
             <button type="button" className="secondary" onClick={() => void account.logout()}>退出登录</button>
@@ -184,7 +187,11 @@ export function App({ account, modelKey }: {
         </div>
       </header>
       <main className="shell">
-        {page === "notes" ? <NotesPage /> : page === "favorites" ? <FavoritesPage /> : page === "history" ? <HistoryPage /> : <>
+        {page === "runs" && <RunsPage />}
+        {page === "notes" && <NotesPage />}
+        {page === "favorites" && <FavoritesPage />}
+        {page === "history" && <HistoryPage />}
+        {page === "settings" && <>
         <section className="intro">
           <h1>练习设置</h1>
           <p>选定学习方向和提醒间隔，PopQuiz 会在桌面上自动弹题。</p>

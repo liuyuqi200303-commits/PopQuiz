@@ -23,6 +23,7 @@ from typing import Callable, Literal, TypeVar
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 from backend.app.domain.audit import AuditDecision
+from backend.app.services.run_log import start_model_call, step
 from backend.app.domain.history import LearningTools
 from backend.app.domain.notes import EvidenceIssues, MAX_QUOTES_PER_SOURCE, NoteExcerpt, SourceMaterial
 from backend.app.domain.models import (
@@ -448,9 +449,11 @@ class BailianReviewer:
         if not tools:
             return []
         selection_messages = [{"role": "system", "content": TOOL_SELECTION_PROMPT}, user_message]
-        response = self._with_retry(lambda: self._invoke(
-            selection_messages, max_tokens=256, tools=tools, tool_choice="auto",
-        ))
+        with step("选择学习工具") as event:
+            response = self._with_retry(lambda: self._invoke(
+                selection_messages, max_tokens=256, tools=tools, tool_choice="auto",
+            ))
+            event.detail = "未调用工具"
         if response.invalid_tool_calls or len(response.tool_calls) != 1:
             return []
         call = response.tool_calls[0]
@@ -460,6 +463,7 @@ class BailianReviewer:
             or call["args"] != {} or not call.get("id")
         ):
             return []
+        event.detail = "已通过工具与参数校验"
         result = learning_tools[name]()
         return [
             AIMessage(content="", tool_calls=[call]),
@@ -594,6 +598,7 @@ class BailianReviewer:
             extra_body["enable_thinking"] = False
         try:
             with tracing_context(enabled=False):
+                call = start_model_call()
                 result = model.invoke(messages, extra_body=extra_body, **options)
         except APIConnectionError as exc:
             raise PracticeError("网络不通或超时，请稍后重试。") from exc
@@ -627,6 +632,14 @@ class BailianReviewer:
             ) from exc
         except (APIError, ValueError, KeyError, TypeError, AttributeError) as exc:
             raise PracticeError("百炼返回格式异常，请检查接口地址。", retryable=False) from exc
+        # 截断或后续解析失败的响应也可能已消耗 Token。两种元数据只取一次。
+        if call is not None:
+            usage = getattr(result, "usage_metadata", None)
+            raw = result.response_metadata.get("token_usage")
+            if isinstance(usage, dict):
+                call.report(usage.get("input_tokens"), usage.get("output_tokens"))
+            if call.tokens is None and isinstance(raw, dict):
+                call.report(raw.get("prompt_tokens"), raw.get("completion_tokens"))
         if result.response_metadata.get("finish_reason") == "length":
             raise PracticeError("模型输出被截断，请重试。")
         return result

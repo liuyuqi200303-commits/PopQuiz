@@ -72,6 +72,7 @@ from backend.tests.test_settings import (
     test_fixed_ten_second_test_interval, test_web_runtime_environment, test_web_settings_access_and_persistence,
 )
 from backend.tests.test_shared import test_shared_accounts_and_device_reminders
+from backend.tests.test_run_log import test_agent_run_log, test_model_usage
 
 # ---------------------------------------------------------------- 测试替身
 
@@ -911,6 +912,7 @@ def test_bailian_langchain_requests_offline() -> None:
             body = {
                 "id": "offline", "object": "chat.completion", "created": 0,
                 "model": "qwen4-max",
+                "usage": {"prompt_tokens": 40, "completion_tokens": 12, "total_tokens": 52},
                 "choices": [{
                     "index": 0, "finish_reason": "stop",
                     "message": {"role": "assistant", "content": json.dumps(body)},
@@ -919,8 +921,11 @@ def test_bailian_langchain_requests_offline() -> None:
         return httpx.Response(status, json=body, request=request)
 
     with patch.object(httpx.Client, "send", autospec=True, side_effect=send):
-        workflow = build_generation_workflow(model.generate_candidate_batch)
-        assert len(workflow.invoke({"goal": "雅思"})["questions"]) == 5
+        practice = PracticeService(model)
+        assert len(practice.generate_questions("雅思")) == 5
+        generated = practice.runs.recent()[0]
+        assert generated["usage"] == {"calls": 2, "missing": 1, "input_tokens": 40, "output_tokens": 12}
+        assert generated["steps"][0]["usage"] == generated["usage"]
         review = model.review("用英语介绍你的爱好。", "I enjoy reading.", "I like reading.")
         assert review.correct_points == ("说清楚了日常爱好",) and not review.degraded
         try:
@@ -1780,6 +1785,8 @@ def main() -> None:
         test_web_settings_access_and_persistence,
         test_web_runtime_environment,
         test_shared_accounts_and_device_reminders,
+        test_agent_run_log,
+        test_model_usage,
         test_fixed_ten_second_test_interval,
         test_local_model_key,
         test_history_filters_delete_and_reload,

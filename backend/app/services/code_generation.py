@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.app.domain.code_bank import CodeCase, CodeExercise
 from backend.app.domain.models import PracticeError, Question
 from .code_judge import judge_exercise
+from .run_log import step
 
 
 class CodeAuthor(Protocol):
@@ -39,7 +40,8 @@ def _require_function(code: str, name: str) -> None:
 
 def generate_checked_code(author: CodeAuthor, goal: str) -> CodeExercise:
     try:
-        draft = Candidate.model_validate_json(author.draft_code_question(goal))
+        with step("生成代码题", role="author"):
+            draft = Candidate.model_validate_json(author.draft_code_question(goal))
         match = re.fullmatch(r"def ([a-zA-Z_]\w*)\(([a-zA-Z_]\w*(?:, [a-zA-Z_]\w*){0,2})\):", draft.signature)
         if match is None:
             raise ValueError("函数签名格式错误")
@@ -67,15 +69,17 @@ def generate_checked_code(author: CodeAuthor, goal: str) -> CodeExercise:
                      code_id=f"ai-{uuid4().hex}"),
             draft.signature, tuple(records[:1]), tuple(records[1:]),
         )
-        independent = author.solve_code_question(draft.title, draft.prompt, draft.signature)
-        _require_function(independent, name)
+        with step("独立解题", role="solver"):
+            independent = author.solve_code_question(draft.title, draft.prompt, draft.signature)
+            _require_function(independent, name)
     except (ValueError, SyntaxError, RecursionError) as exc:
         raise PracticeError("候选代码题格式校验失败。", retryable=False) from exc
 
     cancel = Event()
-    for source in (exercise.question.reference, independent):
-        if judge_exercise(exercise, source, True, cancel).status != "passed":
-            raise PracticeError("参考解或独立解未通过全部用例。", retryable=False)
+    with step("Docker 验证参考解与独立解"):
+        for source in (exercise.question.reference, independent):
+            if judge_exercise(exercise, source, True, cancel).status != "passed":
+                raise PracticeError("参考解或独立解未通过全部用例。", retryable=False)
     hardcoded = f"{exercise.signature}\n    return {exercise.examples[0].expected!r}"
     mutation = judge_exercise(exercise, hardcoded, True, cancel)
     if mutation.status != "wrong" or mutation.cases[0].status != "passed" or not any(

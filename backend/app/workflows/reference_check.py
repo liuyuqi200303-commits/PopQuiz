@@ -5,6 +5,7 @@ from typing import Callable, TypedDict
 from backend.app.domain.audit import AuditDecision
 from backend.app.domain.models import PracticeError
 from backend.app.domain.objective_answers import Comparison, compare_answers
+from backend.app.services.run_log import step
 
 class ReferenceUpdate(TypedDict, total=False):
     independent_answer: str
@@ -28,10 +29,18 @@ def build_reference_check(
         raise PracticeError("缺少 LangGraph 依赖，请安装 backend/requirements.txt。", retryable=False) from exc
 
     def independent_solver(state: ReferenceState) -> ReferenceUpdate:
-        return {"independent_answer": solve(state["prompt"])}
+        with step("独立解题", role="solver"):
+            return {"independent_answer": solve(state["prompt"])}
 
     def compare(state: ReferenceState) -> ReferenceUpdate:
-        outcome = compare_answers(state["prompt"], state["reference"], state["independent_answer"])
+        with step("比较答案", role="comparison") as event:
+            outcome = compare_answers(state["prompt"], state["reference"], state["independent_answer"])
+            event.outcome = outcome
+            event.detail = {
+                "agree": "答案一致，跳过裁决",
+                "conflict": "答案冲突，进入裁决",
+                "uncertain": "无法确认等价性，跳过裁决",
+            }[outcome]
         if outcome == "agree":
             return {"comparison": outcome, "verified_reference": state["reference"]}
         if outcome == "uncertain":
@@ -45,12 +54,17 @@ def build_reference_check(
         return state["comparison"]
 
     def arbitrate(state: ReferenceState) -> ReferenceUpdate:
-        decision = judge(state["prompt"], state["reference"], state["independent_answer"])
-        if decision.verdict != "manual_review":
-            if decision.accepted_answer == "reference":
-                return {"verified_reference": state["reference"]}
-            if decision.accepted_answer == "independent":
+        with step("裁决", role="judge") as event:
+            decision = judge(state["prompt"], state["reference"], state["independent_answer"])
+            if decision.verdict != "manual_review" and decision.accepted_answer in ("reference", "independent"):
+                event.outcome = "resolved"
+                if decision.accepted_answer == "reference":
+                    event.detail = "采用参考答案"
+                    return {"verified_reference": state["reference"]}
+                event.detail = "采用独立解答"
                 return {"verified_reference": state["independent_answer"]}
+            event.outcome = "unresolved"
+            event.detail = "未得出结论"
         return {"confirmation_reason": "参考答案核验暂未得出结论，本题暂不判断正误。"}
 
     return (
