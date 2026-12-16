@@ -13,9 +13,10 @@ from langsmith import tracing_context
 from backend.app.db.history import HistoryStore
 from backend.app.db.flashcards import FlashcardStore
 from backend.app.db.notes import NoteStore
-from backend.app.domain.audit import AuditDecision, AuditResult
+from backend.app.domain.audit import AuditDecision, AuditResult, IndependentSolution
 from backend.app.domain.code_bank import CODE_EXERCISES, CODE_QUESTIONS, CODE_TOPIC_TAGS, CODE_TOPICS, CodeExercise
 from backend.app.domain.history import LearningTools
+from backend.app.domain.fill_blanks import FillAnswer
 from backend.app.domain.models import PracticeError, Question, ReviewResult
 from backend.app.domain.notes import Embedder, EvidenceIssues, NoteExcerpt, SourceMaterial
 from backend.app.domain.objective_answers import objective_answer_parser
@@ -56,7 +57,7 @@ class ModelGateway(CodeAuthor, FlashcardAuthor, Protocol):
 
     def review_by_rubric(self, prompt: str, rubric: tuple[str, ...], answer: str) -> ReviewResult: ...
 
-    def solve_for_audit(self, prompt: str) -> str: ...
+    def solve_for_audit(self, prompt: str) -> IndependentSolution: ...
 
     def judge_question(self, prompt: str, reference: str, independent_answer: str) -> AuditDecision: ...
 
@@ -206,8 +207,13 @@ class PracticeService:
             if actual == expected:
                 return ReviewResult(verified_reference=verified, objective_verdict="correct",
                                     feedback_separated=True, correct_points=("你的答案与核实后的参考答案一致。",))
+            if isinstance(expected, FillAnswer) and not expected.exact:
+                return self._review_text(prompt, verified, answer)
             return ReviewResult(verified_reference=verified, objective_verdict="incorrect", feedback_separated=True,
                                 supplement_points=("你的答案与核实后的参考答案不一致。",), weak_topics=tags)
+        return self._review_text(prompt, verified, answer)
+
+    def _review_text(self, prompt: str, verified: str, answer: str) -> ReviewResult:
         with step("模型点评", role="reviewer"):
             return replace(self.model.review(prompt, verified, answer), verified_reference=verified)
 

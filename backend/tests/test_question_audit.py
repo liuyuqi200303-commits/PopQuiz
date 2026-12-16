@@ -42,7 +42,8 @@ def test_question_audit_roles_and_verdicts() -> None:
                             for index in range(5)
                         ]})
                     if name == "independent_answer":
-                        return json.dumps({"answer": solution})
+                        return json.dumps({"answer": solution, "question_valid": True,
+                                           "has_unique_answer": True, "reason": "模拟可判题"})
                     return json.dumps({"verdict": verdict, "reason": reason})
 
                 with patch.object(model, "_chat_with_retry", side_effect=simulated_chat):

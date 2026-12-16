@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from langchain_core.messages import AIMessage
 
 from backend.app.db.history import HistoryStore
-from backend.app.domain.audit import AuditDecision
+from backend.app.domain.audit import AuditDecision, IndependentSolution
 from backend.app.domain.models import PracticeError
 from backend.app.domain.settings import PracticeSettings
 from backend.app.integrations.bailian import BailianReviewer
@@ -19,7 +19,7 @@ from .test_api import FakeModel
 
 def test_agent_run_log() -> None:
     model = FakeModel()
-    model.solve_for_audit = Mock(return_value="45")
+    model.solve_for_audit = Mock(return_value=IndependentSolution("45", True, True, "私有依据"))
     model.judge_question = Mock(return_value=AuditDecision("pass", "私有原因", "reference"))
     with TemporaryDirectory() as folder:
         practice = PracticeService(model, HistoryStore(Path(folder) / "history.db"))
@@ -35,7 +35,7 @@ def test_agent_run_log() -> None:
         same = practice.runs.recent()[0]
         assert same["role"] == "verification" and same["steps"][1]["outcome"] == "agree"
         assert [step["name"] for step in same["steps"]] == ["独立解题", "比较答案", "程序判分"]
-        model.solve_for_audit.return_value = "46"
+        model.solve_for_audit.return_value = IndependentSolution("46", True, True, "私有依据")
         practice.review_with_verified_reference("计算 18 + 27。", "45", "私有答案")
         conflict = practice.runs.recent()[0]
         assert [step["name"] for step in conflict["steps"]] == ["独立解题", "比较答案", "裁决", "程序判分"]

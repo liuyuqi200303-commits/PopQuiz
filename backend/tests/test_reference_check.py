@@ -5,12 +5,48 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from backend.app.domain.audit import AuditDecision
+from backend.app.domain.audit import AuditDecision, IndependentSolution
 from backend.app.domain.objective_answers import compare_answers
 from backend.app.integrations.bailian import BailianReviewer
 from backend.app.main import create_app
+from backend.app.domain.models import PracticeError
+from backend.app.services.practice import PracticeService
 
 from .test_api import FakeModel
+
+
+def test_question_validity_precedes_answer_comparison() -> None:
+    model = BailianReviewer(api_key="offline")
+    service = PracticeService(model)
+    scenarios = [
+        ("单选题：哪个数是质数？ A. 2 B. 3", "A", "A", True, False, "唯一"),
+        ("已知 x + y = 10，求 x。", "5", "", False, False, "条件不足"),
+        ("单选题：哪个数是负数？ A. 2 B. 3", "A", "B", False, True, "条件不足"),
+        ("多选题：选出质数。 A. 2 B. 3 C. 4", "AB", "B,A", True, True, ""),
+    ]
+    for prompt, reference, answer, valid, unique, reason in scenarios:
+        payload = {"answer": answer, "question_valid": valid, "has_unique_answer": unique,
+                   "reason": "私有检查信息"}
+        with patch.object(model, "_chat_with_retry", return_value=json.dumps(payload)) as chat:
+            result = service.review_with_verified_reference(prompt, reference, reference, tags=("私有标签",))
+        chat.assert_called_once()
+        assert json.loads(chat.call_args.args[0][-1]["content"]) == {"题干": prompt}
+        run = service.runs.recent()[0]
+        assert "私有" not in json.dumps(run, ensure_ascii=False, default=str)
+        if reason:
+            assert reason in result.confirmation_reason and not result.verified_reference
+            assert not result.objective_verdict and not result.weak_topics
+            assert [item["role"] for item in run["steps"]] == ["solver"]
+        else:
+            assert result.objective_verdict == "correct"
+
+    for invalid in ({"answer": "A"}, {**payload, "question_valid": "false"}, {**payload, "answer": ""}):
+        with patch.object(model, "_chat_with_retry", return_value=json.dumps(invalid)):
+            try:
+                model.solve_for_audit("测试题")
+            except PracticeError:
+                continue
+            raise AssertionError("不能把缺失或类型错误的有效性检查当作有效答案")
 
 
 def test_practice_review_routes_only_conflicts_to_arbitration() -> None:
@@ -45,7 +81,7 @@ def test_practice_review_routes_only_conflicts_to_arbitration() -> None:
     with TestClient(create_app(model, api_token="offline-token")) as client:
         def submit(prompt, reference, solver_answer, decision=None, *, answer="用户作答", tags=()):
             model.solve_for_audit.reset_mock()
-            model.solve_for_audit.return_value = solver_answer
+            model.solve_for_audit.return_value = IndependentSolution(solver_answer, True, True, "离线测试")
             model.judge_question.reset_mock()
             model.judge_question.return_value = decision
             model.reviews.clear()
@@ -77,6 +113,33 @@ def test_practice_review_routes_only_conflicts_to_arbitration() -> None:
         assert malformed["objective_verdict"] == "unrecognized"
         judgment = submit("判断：水是液体。", "正确", "True", answer="错")
         assert judgment["objective_verdict"] == "incorrect" and not model.reviews
+
+        keyword = "Python 定义函数的关键字是 ___。"
+        valid = submit(keyword, "最终答案：`def`\n解析：定义函数。", "def", answer="def")
+        assert valid["objective_verdict"] == "correct" and not model.reviews
+        invalid = submit(keyword, "def", "def", answer="DEF", tags=("关键字",))
+        assert invalid["objective_verdict"] == "incorrect" and invalid["weak_topics"] == ["关键字"]
+        corrected = submit(keyword, "class", "def", AuditDecision("revise", "函数", "independent"), answer="def")
+        assert corrected["objective_verdict"] == "correct" and corrected["verified_reference"] == "def"
+        model.judge_question.assert_called_once_with(keyword, "class", "def")
+
+        words = "分别填写 book 和 cat 的复数：___、___。"
+        numbered = "第 1 空：Books\n第 2 空：cats"
+        assert submit(words, "books；cats", "books, cats", answer=numbered)["objective_verdict"] == "correct"
+        assert submit(words, "books；cats", numbered, answer="cats；books")["objective_verdict"] == "incorrect"
+        for incomplete in ("books", "第 1 空：books\n第 2 空：未填写", "第 1 空：books\n第 1 空：cats"):
+            assert submit(words, "books；cats", numbered, answer=incomplete)["objective_verdict"] == "unrecognized"
+        assert submit(words, "books；cats", "books", answer=numbered)["confirmation_reason"]
+        model.judge_question.assert_not_called()
+
+        meaning = "填空题：happy 的中文含义是（ ）。"
+        assert submit(meaning, "高兴", "开心", answer="高兴")["confirmation_reason"]
+        model.judge_question.assert_not_called()
+        synonym = submit(meaning, "高兴", "高兴", answer="开心")
+        assert synonym["objective_verdict"] is None and model.reviews == [(meaning, "高兴", "开心")]
+        units = "速度单位为___，加速度单位为___。"
+        assert compare_answers(units, "m/s 和 m/s²", "第 1 空：m/s\n第 2 空：m/s²") == "agree"
+        assert compare_answers(units, "m/s；m/s²", "m/s；m/s2") == "uncertain"
 
         conflict = submit(prompt, "44", "45", AuditDecision("revise", "参考答案加法有误", "independent"), answer="44")
         model.judge_question.assert_called_once_with(prompt, "44", "45")

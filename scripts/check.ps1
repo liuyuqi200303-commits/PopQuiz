@@ -12,8 +12,12 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
 Push-Location -LiteralPath $project
 try {
     Write-Host 'Python lint'
-    & $python -m ruff check backend desktop main.py
+    & $python -m ruff check backend desktop evals main.py
     if ($LASTEXITCODE -ne 0) { throw 'Python lint failed.' }
+
+    Write-Host 'Offline evaluation baseline'
+    & $python -X utf8 -m unittest evals.test_evaluation
+    if ($LASTEXITCODE -ne 0) { throw 'Offline evaluation checks failed.' }
 
     Write-Host 'TypeScript type check and production build'
     & npm.cmd --prefix frontend run build

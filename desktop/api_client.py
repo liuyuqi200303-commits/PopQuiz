@@ -5,6 +5,7 @@ from pydantic import TypeAdapter, ValidationError
 from backend.app.api.schemas import CodeFeedbackRequest
 
 from backend.app.domain.choices import parse_choice_question
+from backend.app.domain.fill_blanks import split_fill_blanks
 from backend.app.domain.models import PracticeError, Question, ReviewResult
 
 _QUESTIONS = TypeAdapter(tuple[Question, ...])
@@ -38,6 +39,8 @@ class PracticeApiClient:
             if choice and choice != parse_choice_question(prompt):
                 instruction = "多选题" if choice.multiple else "单选题"
                 prompt = f"{instruction}：{prompt}"
+            elif not choice and split_fill_blanks(prompt, title=question.title) and not split_fill_blanks(prompt):
+                prompt = f"填空题：{prompt}"
         return self._review(
             prompt, question.reference, answer, verify=question.assessment_mode == "objective",
             assessment_mode=question.assessment_mode, rubric=question.rubric, tags=question.tags,

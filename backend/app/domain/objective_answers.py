@@ -7,9 +7,10 @@ from typing import Callable, Literal
 import unicodedata
 
 from .choices import MULTIPLE_CHOICE, OPTION_MARKER, parse_choice_question, selected_letters
+from .fill_blanks import FillAnswer, parse_fill_answer, split_fill_blanks
 
 Comparison = Literal["agree", "conflict", "uncertain"]
-AnswerKey = Fraction | str | frozenset[str] | bool
+AnswerKey = Fraction | str | frozenset[str] | bool | FillAnswer
 _NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
 _ARITHMETIC = re.compile(
     rf"(?:计算|求值|calculate)\s*[:：]?\s*({_NUMBER})\s*([+\-*/×÷])\s*({_NUMBER})\s*[=。？?.]*",
@@ -90,6 +91,9 @@ def objective_answer_parser(prompt: str, *, title: str = "") -> Callable[[str], 
         options = {key: _option_text(label) for key, label in choice.options}
         parser = selected_letters if choice.multiple else _choice
         return lambda answer: parser(_final_line(answer), options)
+    blanks = split_fill_blanks(prompt, title=title)
+    if blanks:
+        return lambda answer: parse_fill_answer(prompt, len(blanks) - 1, answer)
     if not OPTION_MARKER.search(prompt) and re.match(
         r"^(?:判断题|判断\s*:|true or false)", prompt, re.IGNORECASE,
     ):
@@ -104,7 +108,11 @@ def compare_answers(prompt: str, reference: str, independent_answer: str) -> Com
         first, second = map(parser, (reference, independent_answer))
         if first is None or second is None:
             return "uncertain"
-        return "agree" if first == second else "conflict"
+        if first == second:
+            return "agree"
+        if isinstance(first, FillAnswer) and not first.exact:
+            return "uncertain"
+        return "conflict"
 
     prompt = unicodedata.normalize("NFKC", prompt).strip()
     if MULTIPLE_CHOICE.search(prompt) or OPTION_MARKER.search(prompt):

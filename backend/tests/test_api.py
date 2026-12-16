@@ -7,6 +7,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from backend.app.main import create_app
+from backend.app.domain.audit import IndependentSolution
 from desktop.local_server import local_api
 from backend.app.domain.models import PracticeError, ReviewResult
 from backend.app.domain.history import LearningTools
@@ -75,9 +76,9 @@ class FakeModel:
             feedback_separated=True,
         )
 
-    def solve_for_audit(self, prompt: str) -> str:
+    def solve_for_audit(self, prompt: str) -> IndependentSolution:
         self.solved.append(prompt)
-        return "参考答案 1"
+        return IndependentSolution("参考答案 1", True, True, "离线测试")
 
     def judge_question(self, *_args):
         raise AssertionError("答案一致时不应运行裁决")

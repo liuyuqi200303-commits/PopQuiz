@@ -2,13 +2,15 @@
 
 from typing import Callable, TypedDict
 
-from backend.app.domain.audit import AuditDecision
+from backend.app.domain.audit import AuditDecision, IndependentSolution
 from backend.app.domain.models import PracticeError
 from backend.app.domain.objective_answers import Comparison, compare_answers
 from backend.app.services.run_log import step
 
 class ReferenceUpdate(TypedDict, total=False):
     independent_answer: str
+    question_valid: bool
+    has_unique_answer: bool
     comparison: Comparison
     verified_reference: str
     confirmation_reason: str
@@ -20,7 +22,7 @@ class ReferenceState(ReferenceUpdate):
 
 
 def build_reference_check(
-    solve: Callable[[str], str], judge: Callable[[str, str, str], AuditDecision],
+    solve: Callable[[str], IndependentSolution], judge: Callable[[str, str, str], AuditDecision],
 ):
     """独立求解后比较答案，仅在可确认的冲突下调用裁决。"""
     try:
@@ -29,8 +31,18 @@ def build_reference_check(
         raise PracticeError("缺少 LangGraph 依赖，请安装 backend/requirements.txt。", retryable=False) from exc
 
     def independent_solver(state: ReferenceState) -> ReferenceUpdate:
-        with step("独立解题", role="solver"):
-            return {"independent_answer": solve(state["prompt"])}
+        with step("独立解题", role="solver") as event:
+            solution = solve(state["prompt"])
+            event.detail = solution.block_reason or "题目有效，答案唯一"
+            return {
+                "independent_answer": solution.answer,
+                "question_valid": solution.question_valid,
+                "has_unique_answer": solution.has_unique_answer,
+                "confirmation_reason": solution.block_reason,
+            }
+
+    def can_compare(state: ReferenceState) -> bool:
+        return state["question_valid"] and state["has_unique_answer"]
 
     def compare(state: ReferenceState) -> ReferenceUpdate:
         with step("比较答案", role="comparison") as event:
@@ -73,7 +85,7 @@ def build_reference_check(
         .add_node("compare", compare)
         .add_node("arbitrate", arbitrate)
         .add_edge(START, "independent_solver")
-        .add_edge("independent_solver", "compare")
+        .add_conditional_edges("independent_solver", can_compare, {True: "compare", False: END})
         .add_conditional_edges("compare", after_comparison, {"agree": END, "conflict": "arbitrate", "uncertain": END})
         .add_edge("arbitrate", END)
         .compile()

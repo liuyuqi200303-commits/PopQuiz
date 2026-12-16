@@ -63,6 +63,7 @@ from backend.tests.test_learning_memory import (
 from backend.tests.test_reference_check import (
     test_open_answer_uses_rubric_without_reference_or_arbitration,
     test_practice_review_routes_only_conflicts_to_arbitration,
+    test_question_validity_precedes_answer_comparison,
 )
 from backend.tests.test_question_audit import (
     test_question_audit_roles_and_verdicts,
@@ -1802,6 +1803,7 @@ def main() -> None:
         test_question_audit_roles_and_verdicts,
         test_question_audit_stops_on_solver_failure,
         test_practice_review_routes_only_conflicts_to_arbitration,
+        test_question_validity_precedes_answer_comparison,
         test_open_answer_uses_rubric_without_reference_or_arbitration,
         test_background_pops_question_after_settings_connection_closes,
         test_background_python_practice_judges_and_saves_result,

@@ -2,7 +2,7 @@
 
 from typing import Callable, NotRequired, TypedDict
 
-from backend.app.domain.audit import AuditDecision
+from backend.app.domain.audit import AuditDecision, IndependentSolution
 from backend.app.domain.models import PracticeError, Question
 
 
@@ -15,7 +15,7 @@ class AuditState(TypedDict):
 
 def build_question_audit(
     generate: Callable[[str], tuple[Question, ...]],
-    solve: Callable[[str], str],
+    solve: Callable[[str], IndependentSolution],
     judge: Callable[[str, str, str], AuditDecision],
 ):
     try:
@@ -31,7 +31,11 @@ def build_question_audit(
 
     def independent_solver(state: AuditState) -> dict:
         # 通过参数隔离信息，独立解题角色只收到题干。
-        return {"independent_answer": solve(state["question"].prompt)}
+        solution = solve(state["question"].prompt)
+        if solution.block_reason:
+            return {"independent_answer": solution.answer,
+                    "decision": AuditDecision("manual_review", solution.block_reason)}
+        return {"independent_answer": solution.answer}
 
     def arbiter(state: AuditState) -> dict:
         question = state["question"]
@@ -44,7 +48,7 @@ def build_question_audit(
         .add_node("arbiter", arbiter)
         .add_edge(START, "author")
         .add_edge("author", "independent_solver")
-        .add_edge("independent_solver", "arbiter")
+        .add_conditional_edges("independent_solver", lambda state: END if "decision" in state else "arbiter")
         .add_edge("arbiter", END)
         .compile()
     )
