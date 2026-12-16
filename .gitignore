@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.data/
+.env
+.env.*
+!.env.example
+.ruff_cache/
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.npm-cache/
+/build/
+/dist/

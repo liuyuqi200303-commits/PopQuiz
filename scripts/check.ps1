@@ -1,0 +1,33 @@
+[CmdletBinding()]
+param([switch]$Docker)
+
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$python = Join-Path $project '.venv\Scripts\python.exe'
+
+if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+    throw 'Create .venv and install requirements-dev.txt before running this script.'
+}
+
+Push-Location -LiteralPath $project
+try {
+    Write-Host 'Python lint'
+    & $python -m ruff check backend desktop main.py
+    if ($LASTEXITCODE -ne 0) { throw 'Python lint failed.' }
+
+    Write-Host 'TypeScript type check and production build'
+    & npm.cmd --prefix frontend run build
+    if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
+
+    Write-Host 'Offline regression tests'
+    & $python -u -m desktop.tests.smoke
+    if ($LASTEXITCODE -ne 0) { throw 'Offline regression tests failed.' }
+
+    if ($Docker) {
+        Write-Host 'Docker desktop integration tests'
+        & $python -X utf8 -u -m desktop.tests.docker_e2e
+        if ($LASTEXITCODE -ne 0) { throw 'Docker integration tests failed.' }
+    }
+} finally {
+    Pop-Location
+}
