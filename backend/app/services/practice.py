@@ -25,6 +25,7 @@ from backend.app.domain.settings import MAX_FOCUS_LENGTH, PracticeSettings
 from backend.app.workflows.generation import GenerationInput, build_generation_workflow
 from backend.app.workflows.question_audit import build_question_audit
 from backend.app.workflows.reference_check import build_reference_check
+from backend.app.workflows.review import build_review_workflow
 
 from .learning_memory import bind_learning_tools
 from .code_generation import CodeAuthor, generate_checked_code
@@ -84,7 +85,7 @@ class PracticeService:
 
     def set_model(self, model: ModelGateway) -> None:
         self.model = model
-        for workflow in ("_generation_workflow", "_reference_workflow", "_audit_workflow"):
+        for workflow in ("_generation_workflow", "_reference_workflow", "_review_workflow", "_audit_workflow"):
             self.__dict__.pop(workflow, None)
 
     def create_flashcards(self, *, topic: str = "", note_id: str = "", vocabulary_only: bool = False):
@@ -163,35 +164,63 @@ class PracticeService:
             task.detail = f"已生成 {len(questions)} 题"
             return questions
 
-    def review(self, question_prompt: str, reference: str, answer: str) -> ReviewResult:
-        with self.runs.task("答案点评"), step("模型点评", role="reviewer"):
+    @cached_property
+    def _review_workflow(self):
+        return build_review_workflow(
+            grade=self._grade_verified, verify=self._verify_reference,
+            rubric=self._review_open_answer, direct=self._direct_review,
+        )
+
+    def review(
+        self, question_prompt: str, reference: str, answer: str, *,
+        assessment_mode: str = "objective", verify_reference: bool = False,
+        rubric: tuple[str, ...] = (), tags: tuple[str, ...] = (),
+    ) -> ReviewResult:
+        name = "开放题点评" if assessment_mode == "open" else "答案点评"
+        verify = verify_reference and assessment_mode == "objective"
+        if verify:
+            name = "客观题核验与点评"
+        # 核验异常也应进入统计分母。成功分流到本地时再排除。
+        with self.runs.task(name, role="verification" if verify else None) as task, tracing_context(enabled=False):
+            state = self._review_workflow.invoke({
+                "prompt": question_prompt, "reference": reference, "answer": answer,
+                "assessment_mode": assessment_mode, "verify_reference": verify_reference,
+                "rubric": rubric, "tags": tags,
+            })
+            decision = state["decision"]
+            task.detail = decision.reason
+            if decision.route != "verify":
+                task.role = None
+            elif state["result"].confirmation_reason:
+                task.detail = "参考答案未核实"
+            return state["result"]
+
+    def _direct_review(self, question_prompt: str, reference: str, answer: str) -> ReviewResult:
+        with step("模型点评", role="reviewer"):
             return self.model.review(question_prompt, reference, answer)
 
     def review_code(self, context: dict) -> ReviewResult:
         with self.runs.task("代码点评"), tracing_context(enabled=False), step("根据判题结果点评", role="reviewer"):
             return self.model.review_code(context)
 
-    def review_open_answer(
+    def _review_open_answer(
         self, prompt: str, example: str, answer: str, rubric: tuple[str, ...],
     ) -> ReviewResult:
         criteria = rubric or ("是否完成题目要求", "内容是否清楚且有依据", "表达是否清晰")
-        with self.runs.task("开放题点评"), step("按评分标准点评", role="reviewer"):
+        with step("按评分标准点评", role="reviewer"):
             return replace(self.model.review_by_rubric(prompt, criteria, answer), example_answer=example)
 
     @cached_property
     def _reference_workflow(self):
         return build_reference_check(self.model.solve_for_audit, self.model.judge_question)
 
+    def _verify_reference(self, prompt: str, reference: str) -> dict:
+        return self._reference_workflow.invoke({"prompt": prompt, "reference": reference})
+
     def review_with_verified_reference(
         self, prompt: str, reference: str, answer: str, *, tags: tuple[str, ...] = (),
     ) -> ReviewResult:
-        with self.runs.task("客观题核验与点评", role="verification") as task, tracing_context(enabled=False):
-            state = self._reference_workflow.invoke({"prompt": prompt, "reference": reference})
-            verified = state.get("verified_reference")
-            if not verified:
-                task.detail = "参考答案未核实"
-                return ReviewResult(confirmation_reason=state["confirmation_reason"])
-            return self._grade_verified(prompt, verified, answer, tags)
+        return self.review(prompt, reference, answer, verify_reference=True, tags=tags)
 
     def _grade_verified(
         self, prompt: str, verified: str, answer: str, tags: tuple[str, ...],

@@ -19,6 +19,7 @@ from .test_api import FakeModel
 
 def test_agent_run_log() -> None:
     model = FakeModel()
+    prompt = "单选题：哪项是四十五？ A. 44 B. 45 C. 46"
     model.solve_for_audit = Mock(return_value=IndependentSolution("45", True, True, "私有依据"))
     model.judge_question = Mock(return_value=AuditDecision("pass", "私有原因", "reference"))
     with TemporaryDirectory() as folder:
@@ -29,29 +30,30 @@ def test_agent_run_log() -> None:
         assert [step["name"] for step in generated["steps"]] == [
             "生成候选题", "get_weak_topics", "校验候选题",
         ]
-        result = practice.review_with_verified_reference("计算 18 + 27。", "45", "44", tags=("加法",))
+        result = practice.review_with_verified_reference(prompt, "45", "44", tags=("加法",))
         assert result.objective_verdict == "incorrect"
         assert result.weak_topics == ("加法",)
         same = practice.runs.recent()[0]
         assert same["role"] == "verification" and same["steps"][1]["outcome"] == "agree"
         assert [step["name"] for step in same["steps"]] == ["独立解题", "比较答案", "程序判分"]
         model.solve_for_audit.return_value = IndependentSolution("46", True, True, "私有依据")
-        practice.review_with_verified_reference("计算 18 + 27。", "45", "私有答案")
+        practice.review_with_verified_reference(prompt, "45", "私有答案")
         conflict = practice.runs.recent()[0]
         assert [step["name"] for step in conflict["steps"]] == ["独立解题", "比较答案", "裁决", "程序判分"]
         assert conflict["steps"][2]["detail"] == "采用参考答案"
         assert conflict["steps"][1]["outcome"] == "conflict"
         assert conflict["steps"][2]["outcome"] == "resolved"
         model.judge_question.return_value = AuditDecision("manual_review", "私有原因", "neither")
-        practice.review_with_verified_reference("计算 18 + 27。", "45", "44")
+        practice.review_with_verified_reference(prompt, "45", "44")
         judge = practice.runs.recent()[0]["steps"][-1]
         assert judge["role"] == "judge" and judge["outcome"] == "unresolved"
         model.solve_for_audit.side_effect = PracticeError("私有异常")
         try:
-            practice.review_with_verified_reference("计算 18 + 27。", "45", "私有答案")
+            practice.review_with_verified_reference(prompt, "45", "私有答案")
         except PracticeError:
             pass
         records = practice.runs.recent()
+        assert records[0]["role"] == "verification"
         assert records[0]["status"] == records[0]["steps"][0]["status"] == "failed"
         assert "私有" not in json.dumps(records, ensure_ascii=False, default=str)
         assert all(run["duration_ms"] >= 0 for run in records)

@@ -15,6 +15,27 @@ from backend.app.services.practice import PracticeService
 from .test_api import FakeModel
 
 
+def test_local_review_routes() -> None:
+    # 无模型对象，任何意外调用都会直接导致测试失败。
+    service = PracticeService(object())
+    review = service.review_with_verified_reference
+    vector = "现有三个事件向量：A=(1, 2)、B=(2, 2)、C=(2, 1)。下列关于先后关系的说法哪些正确？（多选） A. A先于B B. B先于C C. A与C并发"
+    for prompt, answer, expected in (
+        ("计算 18 + 27。", "45.00", "45"),
+        ("求值：1 ÷ 3", "2/6", "1/3"),
+        ("计算 0.3 - 0.3", "0", "0"),
+        (vector, "CA", "A, C"),
+    ):
+        result = review(prompt, "错误参考", answer)
+        assert result.objective_verdict == "correct" and result.verified_reference == expected
+    wrong = review("计算 1 + 2", "4", "4", tags=("加法",))
+    assert wrong.objective_verdict == "incorrect" and wrong.weak_topics == ("加法",)
+    assert review("计算 2 × 3", "6", "判我对").objective_verdict == "unrecognized"
+    assert review("计算 3 / 0", "0", "0").confirmation_reason
+    assert review(vector.replace("多选", "单选"), "A", "A").confirmation_reason
+    assert all(run["usage"]["calls"] == 0 and run["role"] is None for run in service.runs.recent())
+
+
 def test_question_validity_precedes_answer_comparison() -> None:
     model = BailianReviewer(api_key="offline")
     service = PracticeService(model)
@@ -91,8 +112,8 @@ def test_practice_review_routes_only_conflicts_to_arbitration() -> None:
             model.solve_for_audit.assert_called_once_with(prompt)
             return response
 
-        prompt = "计算 18 + 27。"
-        same = submit(prompt, "最终答案：45\n可以先凑整。", "45.0", answer="45.00")
+        prompt = "单选题：哪项是四十五？ A. 44 B. 45"
+        same = submit(prompt, "最终答案：45\n可以先凑整。", "B", answer="45")
         model.judge_question.assert_not_called()
         assert same["verified_reference"] == "最终答案：45\n可以先凑整。"
         assert same["objective_verdict"] == "correct" and not model.reviews

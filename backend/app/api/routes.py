@@ -40,11 +40,10 @@ def create_router(service: PracticeService, api_token: str) -> APIRouter:
         responses={502: {"model": ApiError}, 503: {"model": ApiError}},
     )
     def review(body: ReviewRequest) -> ReviewResult:
-        if body.assessment_mode == "open":
-            return service.review_open_answer(body.question, body.reference, body.answer, body.rubric)
-        if body.verify_reference:
-            return service.review_with_verified_reference(body.question, body.reference, body.answer, tags=body.tags)
-        return service.review(body.question, body.reference, body.answer)
+        return service.review(
+            body.question, body.reference, body.answer, assessment_mode=body.assessment_mode,
+            verify_reference=body.verify_reference, rubric=body.rubric, tags=body.tags,
+        )
 
     @router.post("/v1/code/review", dependencies=[Depends(require_token)])
     def review_code(body: CodeFeedbackRequest) -> ReviewResult:
