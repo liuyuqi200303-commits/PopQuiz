@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { settingsFetch } from "./api";
-import { rate, summarizeRuns, type MetricStep } from "./runMetrics";
+import { rate, routeLabels, summarizeRoutes, summarizeRuns, type MetricStep, type RouteEvent } from "./runMetrics";
 
 const labels = { running: "进行中", completed: "已完成", failed: "失败" };
 
@@ -18,6 +18,7 @@ interface Step extends MetricStep {
 }
 
 interface Run extends Step {
+  routes?: RouteEvent[];
   id: string;
   created_at: string;
   steps: Step[];
@@ -53,6 +54,24 @@ function UsageSummary({ runs }: { runs: Run[] }) {
   </div>;
 }
 
+function RouteOverview({ runs }: { runs: Run[] }) {
+  const { total, quick, upgraded, verified, rows } = summarizeRoutes(runs);
+  if (!total) return null;
+  return <details className="route-overview" open>
+    <summary>判分路由与用量 · {total} 项</summary>
+    <p>完整核验占比 {rate(verified, total)}（{verified}/{total}） · 轻量升级率 {rate(upgraded, quick)}（{upgraded}/{quick}）</p>
+    <table>
+      <thead><tr><th>执行路径</th><th>任务</th><th>占比</th><th>模型调用</th><th>已知 Token</th><th>平均 Token / 题</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.path}>
+        <th scope="row">{row.path}</th><td>{row.count}</td><td>{rate(row.count, total)}</td>
+        <td>{row.calls}</td><td>{row.calls && row.calls === row.missing ? "—" : row.tokens.toLocaleString()}</td>
+        <td>{row.average?.toLocaleString() ?? "—"}</td>
+      </tr>)}</tbody>
+    </table>
+    <small>统计已结束的文本判分任务，含失败。升级率以轻量核验任务为分母，升级前后合计一次。用量缺失时不计算该路径均值。</small>
+  </details>;
+}
+
 function RunOverview({ runs }: { runs: Run[] }) {
   const stats = summarizeRuns(runs);
   return <section className="panel run-overview" aria-label="运行概览">
@@ -65,6 +84,7 @@ function RunOverview({ runs }: { runs: Run[] }) {
       </div>)}
     </div>
     <p>任务失败 {stats.failures} 次 · 回退内置题 {stats.fallbacks} 次 · 无法确认等价 {stats.uncertain} 次 · 裁决无结论 {stats.unresolved} 次</p>
+    <RouteOverview runs={runs} />
     <details>
       <summary>各 Agent 执行成功率与平均耗时</summary>
       <table>
@@ -90,6 +110,8 @@ function RunRow({ run }: { run: Run }) {
       <span>{duration(run.duration_ms)}</span>
       <small className="run-usage">{usageText(run.usage)}</small>
     </summary>
+    {run.routes?.map(({ route, reason }) =>
+      <p key={route}><strong>{routeLabels[route]}</strong> · {reason}</p>)}
     {run.steps.length === 0 ? <p>此任务仅记录总耗时。</p> :
       <ol>
         {run.steps.map((step, index) => <li key={index}>

@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rate, summarizeRuns } from "../src/runMetrics.ts";
+import { rate, summarizeRoutes, summarizeRuns } from "../src/runMetrics.ts";
+
+function routed(routes, calls, tokens, missing = 0, status = "completed") {
+  return { status, routes: routes.map(route => ({ route })),
+    usage: { calls, input_tokens: tokens, output_tokens: calls, missing } };
+}
+
+test("升级按完整路径计一次，不重复累加任务与调用", () => {
+  const stats = summarizeRoutes([
+    routed(["local"], 0, 0), routed(["quick"], 1, 120),
+    routed(["quick", "verify"], 3, 400), routed(["verify"], 1, 300),
+    routed(["quick"], 1, 12, 0, "running"), routed([], 4, 600),
+  ]);
+  assert.deepEqual([stats.total, stats.quick, stats.upgraded, stats.verified], [4, 2, 1, 2]);
+  assert.equal(stats.rows.reduce((sum, row) => sum + row.calls, 0), 5);
+  assert.equal(stats.rows.find(row => row.path.includes("→")).tokens, 403);
+  assert.equal(stats.rows.find(row => row.path === "本地计算").average, 0);
+});
+
+test("失败任务保留已知用量，未知用量不作为零计算平均值", () => {
+  const { rows } = summarizeRoutes([
+    routed(["verify"], 1, 300), routed(["verify"], 2, 100, 1, "failed"),
+  ]);
+  assert.equal(rows[0].tokens, 403);
+  assert.equal(rows[0].average, null);
+  assert.equal(rows[0].count, 2);
+});
 
 function step(role, outcome = null, status = "completed", duration_ms = 100) {
   return { role, outcome, status, duration_ms };

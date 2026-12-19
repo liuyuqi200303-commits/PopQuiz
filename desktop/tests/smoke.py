@@ -65,6 +65,7 @@ from backend.tests.test_reference_check import (
     test_practice_review_routes_only_conflicts_to_arbitration,
     test_question_validity_precedes_answer_comparison,
     test_local_review_routes,
+    test_quick_choice_routes,
 )
 from backend.tests.test_question_audit import (
     test_question_audit_roles_and_verdicts,
@@ -1806,6 +1807,7 @@ def main() -> None:
         test_practice_review_routes_only_conflicts_to_arbitration,
         test_question_validity_precedes_answer_comparison,
         test_local_review_routes,
+        test_quick_choice_routes,
         test_open_answer_uses_rubric_without_reference_or_arbitration,
         test_background_pops_question_after_settings_connection_closes,
         test_background_python_practice_judges_and_saves_result,

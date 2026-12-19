@@ -5,6 +5,48 @@ export interface MetricStep {
   duration_ms: number;
 }
 
+export const routeLabels = {
+  local: "本地计算", quick: "轻量核验", verify: "完整核验",
+  rubric: "开放题点评", direct: "直接点评", abstain: "本地暂缓",
+};
+
+export interface RouteEvent {
+  route: keyof typeof routeLabels;
+  reason: string;
+}
+
+interface RoutedRun {
+  status: MetricStep["status"];
+  routes?: RouteEvent[];
+  usage: { calls: number; input_tokens: number; output_tokens: number; missing: number };
+}
+
+// 按完整路径分组，升级前后的用量都归到同一次任务。
+export function summarizeRoutes(runs: RoutedRun[]) {
+  const groups = new Map<string, { count: number; calls: number; tokens: number; missing: number }>();
+  let total = 0, quick = 0, upgraded = 0, verified = 0;
+  for (const { status, routes, usage } of runs) {
+    if (status === "running" || !routes?.length) continue;
+    total++;
+    if (routes[0].route === "quick") {
+      quick++;
+      if (routes.some(item => item.route === "verify")) upgraded++;
+    }
+    if (routes.some(item => item.route === "verify")) verified++;
+    const path = routes.map(item => routeLabels[item.route]).join(" → ");
+    const row = groups.get(path) ?? { count: 0, calls: 0, tokens: 0, missing: 0 };
+    row.count++;
+    row.calls += usage.calls;
+    row.tokens += usage.input_tokens + usage.output_tokens;
+    row.missing += usage.missing;
+    groups.set(path, row);
+  }
+  const rows = Array.from(groups, ([path, row]) => ({
+    path, ...row, average: row.missing ? null : Math.round(row.tokens / row.count),
+  })).sort((a, b) => b.count - a.count);
+  return { total, quick, upgraded, verified, rows };
+}
+
 interface MetricRun extends MetricStep {
   steps: MetricStep[];
 }

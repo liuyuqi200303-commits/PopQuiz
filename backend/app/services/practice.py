@@ -58,6 +58,8 @@ class ModelGateway(CodeAuthor, FlashcardAuthor, Protocol):
 
     def review_by_rubric(self, prompt: str, rubric: tuple[str, ...], answer: str) -> ReviewResult: ...
 
+    def quick_choice(self, prompt: str) -> str | None: ...
+
     def solve_for_audit(self, prompt: str) -> IndependentSolution: ...
 
     def judge_question(self, prompt: str, reference: str, independent_answer: str) -> AuditDecision: ...
@@ -167,7 +169,7 @@ class PracticeService:
     @cached_property
     def _review_workflow(self):
         return build_review_workflow(
-            grade=self._grade_verified, verify=self._verify_reference,
+            grade=self._grade_verified, verify=self._verify_reference, quick=self._quick_choice,
             rubric=self._review_open_answer, direct=self._direct_review,
         )
 
@@ -189,11 +191,14 @@ class PracticeService:
             })
             decision = state["decision"]
             task.detail = decision.reason
-            if decision.route != "verify":
+            if decision.route not in ("verify", "quick"):
                 task.role = None
             elif state["result"].confirmation_reason:
                 task.detail = "参考答案未核实"
             return state["result"]
+
+    def _quick_choice(self, prompt: str) -> str | None:
+        return self.model.quick_choice(prompt)
 
     def _direct_review(self, question_prompt: str, reference: str, answer: str) -> ReviewResult:
         with step("模型点评", role="reviewer"):

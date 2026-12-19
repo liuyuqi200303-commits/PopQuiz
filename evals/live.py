@@ -54,12 +54,13 @@ def run_one(group: str, service: PracticeService, case: Case) -> dict:
     run = service.runs.recent()[0]
     comparison = next((s["outcome"] for s in run["steps"] if s["role"] == "comparison"), None)
     # 核验流程正常结束且没有进入比较，说明有效性检查提前暂缓了判分。
-    blocked = group != "direct" and comparison is None and actual == "abstain"
-    judged = group == "arbitrate" and any(s["role"] == "judge" for s in run["steps"])
+    routes = [event["route"] for event in run["routes"]]
+    blocked = "verify" in routes and comparison is None and actual == "abstain"
+    judged = group != "verify" and any(s["role"] == "judge" for s in run["steps"])
     return {
         "id": case.id, "group": group, "model": service.model.model,
         "expected": case.expected, "actual": actual, "comparison": comparison, "judged": judged,
-        "validity_blocked": blocked, "duration_ms": run["duration_ms"], **run["usage"],
+        "routes": routes, "validity_blocked": blocked, "duration_ms": run["duration_ms"], **run["usage"],
     }
 
 

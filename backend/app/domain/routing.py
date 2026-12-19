@@ -6,6 +6,6 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class RoutingDecision:
-    route: Literal["local", "verify", "rubric", "direct", "abstain"]
+    route: Literal["local", "quick", "verify", "rubric", "direct", "abstain"]
     reason: str
     computed_answer: str = ""

@@ -1,7 +1,8 @@
 [Setup]
 AppId=PopQuiz.Desktop
 AppName=PopQuiz
-AppVersion=0.1.0
+AppVersion=0.2.0
+VersionInfoVersion=0.2.0.0
 DefaultDirName={localappdata}\Programs\PopQuiz
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

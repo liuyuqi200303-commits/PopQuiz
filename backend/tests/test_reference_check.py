@@ -15,6 +15,39 @@ from backend.app.services.practice import PracticeService
 from .test_api import FakeModel
 
 
+def test_quick_choice_routes() -> None:
+    prompt = "单选题：abandon 的含义是？ A. 放弃 B. 获得 C. 坚持 D. 创造"
+    model = BailianReviewer(api_key="offline")
+    service = PracticeService(model)
+    solved = {"answer": "A", "question_valid": True, "has_unique_answer": True, "reason": "唯一"}
+    decision = {"verdict": "revise", "reason": "参考错误", "accepted_answer": "independent"}
+    for choice, reference, replies in (
+        ("A", "A", []),
+        ("unsure", "A", [solved]),
+        ("invalid", "A", [solved]),
+        ("B", "A", [solved]),
+        ("A", "B", [solved, decision]),
+    ):
+        with patch.object(model, "_audit_response", side_effect=[{"choice": choice}, *replies]) as chat:
+            result = service.review_with_verified_reference(prompt, reference, "放弃")
+        assert result.objective_verdict == "correct"
+        routes = service.runs.recent()[0]["routes"]
+        assert [item["route"] for item in routes] == (["quick", "verify"] if replies else ["quick"])
+        names = ["quick_choice", "independent_answer", "question_audit"]
+        assert [call.args[2] for call in chat.call_args_list] == names[:1 + len(replies)]
+        assert all(call.args[1] == {"题干": prompt} for call in chat.call_args_list[:2])
+    with patch.object(model, "_audit_response", return_value={"choice": "A"}):
+        wrong = service.review_with_verified_reference(prompt, "A", "B", tags=("词义",))
+        assert wrong.objective_verdict == "incorrect" and wrong.weak_topics == ("词义",)
+    ambiguous = dict(solved, has_unique_answer=False)
+    with patch.object(model, "_audit_response", side_effect=[{"choice": "unsure"}, ambiguous]):
+        assert service.review_with_verified_reference(prompt, "A", "A").confirmation_reason
+    for other in (prompt.replace("单选", "多选"), prompt.replace("获得", "放弃"), prompt.replace("含义", "反义词")):
+        with patch.object(model, "_audit_response", return_value=ambiguous) as chat:
+            service.review_with_verified_reference(other, "A", "A")
+        assert chat.call_count == 1 and chat.call_args.args[2] == "independent_answer"
+
+
 def test_local_review_routes() -> None:
     # 无模型对象，任何意外调用都会直接导致测试失败。
     service = PracticeService(object())
@@ -34,6 +67,9 @@ def test_local_review_routes() -> None:
     assert review("计算 3 / 0", "0", "0").confirmation_reason
     assert review(vector.replace("多选", "单选"), "A", "A").confirmation_reason
     assert all(run["usage"]["calls"] == 0 and run["role"] is None for run in service.runs.recent())
+    for run in service.runs.recent():
+        route, = run["routes"]
+        assert set(route) == {"route", "reason"} and route["route"] in {"local", "abstain"}
 
 
 def test_question_validity_precedes_answer_comparison() -> None:

@@ -54,6 +54,7 @@ def test_agent_run_log() -> None:
             pass
         records = practice.runs.recent()
         assert records[0]["role"] == "verification"
+        assert records[0]["routes"][0]["route"] == "verify"
         assert records[0]["status"] == records[0]["steps"][0]["status"] == "failed"
         assert "私有" not in json.dumps(records, ensure_ascii=False, default=str)
         assert all(run["duration_ms"] >= 0 for run in records)

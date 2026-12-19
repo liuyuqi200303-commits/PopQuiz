@@ -11,8 +11,14 @@ from .dataset import Case, Replay
 
 @dataclass
 class ReplayModel:
+    model = "offline"
     reply: Replay
     judged: bool = False
+
+    def quick_choice(self, prompt: str) -> str | None:
+        if not self.reply.question_valid or not self.reply.has_unique_answer:
+            return None
+        return self.reply.solver if self.reply.solver in ("A", "B", "C", "D") else None
 
     def solve_for_audit(self, prompt: str) -> IndependentSolution:
         return IndependentSolution(self.reply.solver, self.reply.question_valid,

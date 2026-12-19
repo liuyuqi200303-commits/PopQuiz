@@ -10,6 +10,8 @@ from time import perf_counter
 from typing import Iterator, Literal
 from uuid import uuid4
 
+from backend.app.domain.routing import RoutingDecision
+
 
 # 统计使用稳定的业务标识，界面文案可以独立修改。
 Role = Literal["generation", "verification", "author", "solver", "comparison", "judge", "reviewer"]
@@ -68,6 +70,7 @@ class Usage:
 @dataclass
 class Run:
     task: Step
+    routes: list[dict[str, str]] = field(default_factory=list)
     id: str = field(default_factory=lambda: uuid4().hex)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     steps: list[Step] = field(default_factory=list)
@@ -90,6 +93,7 @@ class Run:
             "created_at": self.created_at,
             **self.task.snapshot(now),
             "usage": asdict(total),
+            "routes": self.routes.copy(),
             "steps": [
                 {**item.snapshot(now), "usage": asdict(by_step[item])} for item in steps
             ],
@@ -99,6 +103,14 @@ class Run:
 # LangGraph 将当前上下文传给节点。并发请求各自写入所属任务。
 _current: ContextVar[Run | None] = ContextVar("popquiz_run", default=None)
 _active_step: ContextVar[Step | None] = ContextVar("popquiz_step", default=None)
+
+
+def record_route(decision: RoutingDecision) -> RoutingDecision:
+    """在执行前记录选择，失败任务也能归因。禁止把计算出的答案写进日志。"""
+    run = _current.get()
+    if run is not None:
+        run.routes.append({"route": decision.route, "reason": decision.reason})
+    return decision
 
 
 def start_model_call() -> ModelCall | None:
