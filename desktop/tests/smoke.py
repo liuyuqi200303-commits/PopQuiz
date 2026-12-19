@@ -1726,7 +1726,13 @@ def test_local_model_key() -> None:
         model = BailianReviewer(api_key="")
         practice = PracticeService(model)
         scheduler = PracticeScheduler(SettingsStore(Path(folder) / "settings.db"), practice.generate_for_settings)
-        keys = LocalModelKey(model.base_url)
+        keys = LocalModelKey(model.base_url, Path(folder))
+        if sys.platform == "win32":
+            keys._write("offline-test")
+            assert keys.read() == "offline-test"
+            assert b"offline-test" not in keys._path.read_bytes()
+            keys._write("")
+            assert keys.read() is None
         save_key = partial(keys.update, practice=practice, scheduler=scheduler)
         with local_api(
             model, scheduler=scheduler, web_root=Path(folder), request_exit=lambda: None,

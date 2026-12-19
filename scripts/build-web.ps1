@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\project-temp.ps1"
 Push-Location (Join-Path $PSScriptRoot '..\frontend')
 try {
     npm.cmd ci --no-audit --no-fund

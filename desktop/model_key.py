@@ -1,6 +1,7 @@
 """单机版百炼密钥按 Windows 用户和模型服务地址隔离。"""
 
 from hashlib import sha256
+from pathlib import Path
 from threading import Lock
 
 from backend.app.domain.models import PracticeError
@@ -11,41 +12,41 @@ from backend.app.services.scheduler import PracticeScheduler
 
 
 class LocalModelKey:
-    def __init__(self, base_url: str) -> None:
-        self.target = "PopQuiz/DashScope/" + sha256(base_url.encode()).hexdigest()
+    def __init__(self, base_url: str, data: Path) -> None:
+        self._entropy = sha256(base_url.encode()).digest()
+        self._path = data / "keys" / (self._entropy.hex() + ".dpapi")
         self._lock = Lock()
 
     def read(self) -> str | None:
-        import win32cred
+        import win32crypt
         import pywintypes
 
         try:
-            record = win32cred.CredRead(self.target, win32cred.CRED_TYPE_GENERIC)
-            return record["CredentialBlob"].decode("utf-16-le")
-        except pywintypes.error as exc:
-            if exc.winerror == 1168:  # ERROR_NOT_FOUND
-                return None
-            raise RuntimeError("无法读取 Windows 凭据管理器中的 PopQuiz 密钥。") from None
+            blob = self._path.read_bytes()
+        except FileNotFoundError:
+            return None
+        try:
+            _, key = win32crypt.CryptUnprotectData(blob, self._entropy, None, None, 1)
+            return key.decode("utf-8")
+        except (pywintypes.error, ValueError):
+            # 移动到其他电脑后允许用户重新配置密钥。
+            return None
 
     def _write(self, key: str) -> None:
-        import win32cred
+        import win32crypt
         import pywintypes
 
         try:
-            if key:
-                win32cred.CredWrite({
-                    "Type": win32cred.CRED_TYPE_GENERIC,
-                    "TargetName": self.target,
-                    "UserName": "PopQuiz",
-                    "CredentialBlob": key,
-                    "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
-                }, 0)
-            else:
-                win32cred.CredDelete(self.target, win32cred.CRED_TYPE_GENERIC)
-        except pywintypes.error as exc:
-            if not key and exc.winerror == 1168:
+            if not key:
+                self._path.unlink(missing_ok=True)
                 return
-            raise PracticeError("无法更新 Windows 凭据管理器，请重试。") from None
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            blob = win32crypt.CryptProtectData(key.encode(), "PopQuiz", self._entropy, None, None, 1)
+            pending = self._path.with_suffix(".tmp")
+            pending.write_bytes(blob)
+            pending.replace(self._path)
+        except (OSError, pywintypes.error):
+            raise PracticeError("无法保存加密密钥，请检查应用目录写入权限。") from None
 
     def update(self, key: str, *, practice: PracticeService, scheduler: PracticeScheduler) -> None:
         with self._lock:

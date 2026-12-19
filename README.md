@@ -64,13 +64,15 @@ flowchart TD
 
 ## Windows 安装包
 
-**[下载 PopQuiz v0.2.0 · Windows x64](https://github.com/liuyuqi200303-commits/PopQuiz/releases/download/v0.2.0/PopQuiz-Setup.exe)**
+**[下载 v0.2.1 免安装 ZIP](https://github.com/liuyuqi200303-commits/PopQuiz/releases/download/v0.2.1/PopQuiz-Portable.zip)** · [Windows x64 安装包](https://github.com/liuyuqi200303-commits/PopQuiz/releases/download/v0.2.1/PopQuiz-Setup.exe)
 
 本版新增本地计算、词义单选轻量核验和按需升级。网页「运行记录」可查看判分路径、模型调用次数和 Token 用量。开发者可复现[智能路由对照实验](#智能路由对照实验)，日常练习不会启动批量评测。
 
-下载发布版本的 `PopQuiz-Setup.exe`，运行安装程序后从开始菜单打开 PopQuiz。在网页「个人模型密钥」填写百炼 API Key，选择练习类型、启用提醒并保存。可以用内置知识卡离线体验。Python 代码判题还需本机安装 Docker Desktop，并准备 `python:3.12-slim` 镜像。
+推荐直接下载 ZIP 到 D 盘，完整解压到个人可写目录并双击 `PopQuiz.exe`，不要直接在压缩包内运行。安装程序默认使用 `D:\PopQuiz\用户名`，可以选择其他非 C 盘目录，不创建开始菜单或桌面快捷方式。在网页「个人模型密钥」填写百炼 API Key，选择练习类型、启用提醒并保存。可以用内置知识卡离线体验。Python 代码判题还需本机安装 Docker Desktop，并准备 `python:3.12-slim` 镜像。
 
-安装包面向 Windows x64，包含 Python 运行环境和已构建的网页。安装版把本地数据库放在 `%LOCALAPPDATA%\PopQuiz\data`，源码版使用项目下的 `.data`。切换版本前请先退出托盘中的 PopQuiz。卸载保留学习数据与 Windows 凭据管理器中的密钥，需要删除密钥时请先在网页清除。
+源码版和打包版均使用应用目录中的 `.data` 保存学习数据、临时文件和加密密钥。不要分享使用过的整个目录。卸载保留数据，若要删除密钥请先在设置页清除。操作系统、安装器、浏览器和 Docker 自行管理的记录与缓存不受应用控制。
+
+从旧安装版升级时，退出旧后台，备份原 `%LOCALAPPDATA%\PopQuiz\data`，再把其中的数据库复制到新程序旁的空 `.data` 目录，勿覆盖已有记录。旧版 Windows 凭据不会自动迁移，使用网页保存过密钥的用户需要重新配置。
 
 ## 从源码安装
 
@@ -78,6 +80,7 @@ flowchart TD
 
 ```powershell
 # 在 PopQuiz 项目根目录运行
+. .\scripts\project-temp.ps1
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 .\scripts\build-web.ps1
@@ -88,12 +91,12 @@ python -m venv .venv
 
 ## 使用
 
-1. 单机版首次启动后，在「练习设置 → 个人模型密钥」填写百炼 API Key，点击「设置密钥」。后续可在同一位置替换或清除。Windows 凭据管理器按当前用户和模型服务地址保存密钥。启动时优先读取已保存的密钥，其次读取 `DASHSCOPE_API_KEY` 环境变量。清除会删除网页保存的密钥并停用本次会话的密钥，重启后可重新使用环境变量。可选设置 `DASHSCOPE_MODEL`、`DASHSCOPE_BASE_URL` 和 `DASHSCOPE_TIMEOUT`，示例见 `.env.example`。
-2. 在 Windows 开始菜单搜索 PopQuiz 并打开，也可双击 `Start PopQuiz.cmd`。设置页会在默认浏览器中打开，地址为 `http://127.0.0.1:8765`。再次启动会打开现有服务的设置页。
+1. 单机版首次启动后，在「练习设置 → 个人模型密钥」填写百炼 API Key，点击「设置密钥」。后续可在同一位置替换或清除。密钥使用 Windows DPAPI 按当前用户加密，保存到应用目录的 `.data/keys`。启动时优先读取已保存的密钥，其次读取 `DASHSCOPE_API_KEY` 环境变量。清除会删除网页保存的密钥并停用本次会话的密钥，重启后可重新使用环境变量。可选设置 `DASHSCOPE_MODEL`、`DASHSCOPE_BASE_URL` 和 `DASHSCOPE_TIMEOUT`，示例见 `.env.example`。
+2. 免安装版和安装版双击应用目录下的 `PopQuiz.exe`，源码版双击 `Start PopQuiz.cmd`。设置页会在默认浏览器中打开，地址为 `http://127.0.0.1:8765`。再次启动会打开现有服务的设置页。
 3. 填写学习目标，点击「获取 3 个推荐方向」并选一个，或直接填写「自定义方向」。设置间隔，启用桌面弹题并保存。首批题生成好后开始计时。验证时可将最短和最长间隔都设为 1 分钟，保存后关闭网页，等桌面直接出现一道题。
 4. 临时停止时关闭「启用桌面弹题」并保存。需要停止本机服务时点「退出后台」。后台重启后会回填上次保存的设置，确认并点击「保存设置」后才会开始备题。仅关闭或刷新设置网页时，已启动的提醒继续运行。
 
-单机版运行时，单击任务栏右下角的蓝色 P 图标可打开设置。右键可暂停提醒、继续提醒或退出 PopQuiz。暂停期间保留当前题目和队列，继续时重新计时。首次启动尚未确认或网页已关闭提醒时，点击继续会打开设置页。移动项目目录后，重新运行 `.\scripts\install-shortcut.ps1` 更新当前用户的开始菜单快捷方式。
+单机版运行时，单击任务栏右下角的蓝色 P 图标可打开设置。右键可暂停提醒、继续提醒或退出 PopQuiz。暂停期间保留当前题目和队列，继续时重新计时。首次启动尚未确认或网页已关闭提醒时，点击继续会打开设置页。移动项目目录后，重新运行 `.\scripts\install-shortcut.ps1` 更新项目目录下的 `.data/PopQuiz.lnk`。
 
 后台只监听本机回环地址。用户的 API Key 由后端读取，出题和点评使用用户自己的百炼额度。设置存放在本地 `.data/settings.sqlite3`。已发出的模型请求可能在暂停前后完成。出题失败后会停止自动请求，用户可在设置页看到原因并重新保存以重试。
 
@@ -347,7 +350,7 @@ npm.cmd ci --prefix frontend
 
 ## 构建 Windows 安装包
 
-在 Windows x64 使用 Python 3.12 完成源码安装后，安装 Inno Setup 6，并运行以下命令。构建脚本会重新构建网页、打包桌面进程和本地服务，最后生成 `dist\PopQuiz-Setup.exe`。如需直接运行免安装版，请保留 `dist\PopQuiz` 整个目录及其中的 `_internal`。
+在 Windows x64 使用 Python 3.12 完成源码安装后，安装 Inno Setup 6，并运行以下命令。构建脚本会重新构建网页、打包桌面进程和本地服务，最后生成 `dist\PopQuiz-Setup.exe` 和 `dist\PopQuiz-Portable.zip`。如需直接运行免安装版，请保留 `dist\PopQuiz` 整个目录及其中的 `_internal`。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3

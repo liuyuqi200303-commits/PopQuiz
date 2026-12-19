@@ -2,6 +2,7 @@
 param([switch]$Docker)
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\project-temp.ps1"
 $project = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $project '.venv\Scripts\python.exe'
 

@@ -9,7 +9,7 @@ foreach ($file in @($python, $entry, $icon)) {
     }
 }
 
-$programs = [Environment]::GetFolderPath('Programs')
+$programs = (New-Item -ItemType Directory -Force -Path (Join-Path $project '.data')).FullName
 $path = Join-Path $programs 'PopQuiz.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($path)

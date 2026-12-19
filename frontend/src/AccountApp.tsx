@@ -128,7 +128,7 @@ function AccountModelKey({ local = false }: { local?: boolean }) {
   return <details className="runtime">
     <summary>个人模型密钥</summary>
     <p className="runtime-detail">{local
-      ? "密钥保存在 Windows 凭据管理器，使用自己的百炼额度。清除后本次停用，重启时可读取环境变量。"
+      ? "密钥由 Windows 当前用户加密，保存在应用的 .data 目录。清除后本次停用，重启时可读取环境变量。"
       : "使用自己的百炼额度。密钥暂存在服务端内存，服务重启后需重新填写。"}</p>
     <div className="account-form">
       <label>百炼 API Key<input type="password" autoComplete="off" disabled={busy} maxLength={512} value={key}

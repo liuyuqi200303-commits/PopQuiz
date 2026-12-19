@@ -2,7 +2,6 @@
 
 from pathlib import Path
 from functools import partial
-import os
 import sys
 import threading
 import sqlite3
@@ -55,15 +54,14 @@ def main() -> None:
     try:
         if not (web_root / "index.html").is_file():
             raise RuntimeError("网页还没有构建。请按 README 在 frontend 目录运行 npm run build。")
+        home = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
+        data = home / ".data"
         keys = None
         if sys.platform == "win32":
-            keys = LocalModelKey(BailianReviewer().base_url)
+            keys = LocalModelKey(BailianReviewer().base_url, data)
             model = BailianReviewer(api_key=keys.read())
         else:
             model = build_reviewer()
-        data = ROOT / ".data"
-        if getattr(sys, "frozen", False):
-            data = Path(os.environ["LOCALAPPDATA"]) / "PopQuiz" / "data"
         store = SettingsStore(data / "settings.sqlite3")
         history = HistoryStore(data / "history.sqlite3")
         notes = NoteStore(data / "notes.sqlite3")

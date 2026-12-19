@@ -1,12 +1,19 @@
 """从项目虚拟环境启动 PopQuiz。"""
 
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 
 def main() -> int:
     entry = Path(__file__).resolve()
+    home = Path(sys.executable).parent if getattr(sys, "frozen", False) else entry.parent
+    temp = home / ".data" / "temp"
+    temp.mkdir(parents=True, exist_ok=True)
+    for variable in ("TEMP", "TMP", "TMPDIR", "SQLITE_TMPDIR"):
+        os.environ[variable] = str(temp)
+    os.environ["TIKTOKEN_CACHE_DIR"] = str(home / ".data" / "tiktoken")
     venv = entry.parent / ".venv"
     if not getattr(sys, "frozen", False) and sys.prefix == sys.base_prefix:
         if sys.platform == "win32":
