@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
@@ -11,7 +12,7 @@ import sqlite3
 
 from pydantic import TypeAdapter
 
-from backend.app.domain.history import HistoryPage, PracticeAttempt
+from backend.app.domain.history import HistoryPage, PracticeAttempt, TopicEvidence
 from backend.app.domain.models import Question, ReviewResult
 
 _QUESTION = TypeAdapter(Question)
@@ -117,6 +118,37 @@ class HistoryStore:
     def delete(self, attempt_id: str) -> bool:
         with closing(sqlite3.connect(self.database)) as conn, conn:
             return conn.execute("DELETE FROM practice_attempts WHERE id = ?", (attempt_id,)).rowcount > 0
+
+    def submitted_topics(self, goal: str, focus: str, start: datetime, end: datetime) -> list[tuple[str, ...]]:
+        """按提交统计计划进度，点评是否成功不影响已完成的练习量。"""
+        sql = """
+            SELECT json_extract(question, '$.tags') FROM practice_attempts
+            WHERE goal = ? AND focus = ? AND created_at >= ? AND created_at < ?
+              AND state <> 'skipped' AND coalesce(json_extract(question, '$.kind'), 'question') = 'question'
+              AND json_extract(question, '$.code_id') IS NULL
+            ORDER BY created_at, id
+        """
+        with closing(sqlite3.connect(self.database)) as conn:
+            rows = conn.execute(sql, (goal, focus, _iso_utc(start), _iso_utc(end)))
+            return [tuple(json.loads(tags or "[]")) for tags, in rows]
+
+    def topic_evidence(self, goal: str, focus: str) -> Iterator[TopicEvidence]:
+        """按时间倒序读取统计字段，不加载题干、代码、作答或点评正文。"""
+        sql = """
+            SELECT goal, focus, json_extract(question, '$.tags'), created_at,
+                   json_extract(review, '$.objective_verdict'), json_extract(review, '$.code_verdict')
+            FROM practice_attempts
+            WHERE state = 'reviewed' AND review IS NOT NULL
+              AND (? = '' OR goal = ?) AND (? = '' OR focus = ?)
+              AND coalesce(json_extract(question, '$.kind'), 'question') <> 'card'
+              AND NOT coalesce(json_extract(review, '$.degraded'), 0)
+              AND coalesce(json_extract(review, '$.confirmation_reason'), '') = ''
+            ORDER BY created_at DESC, id DESC
+        """
+        with closing(sqlite3.connect(self.database)) as conn:
+            for target, direction, tags, stamp, verdict, code in conn.execute(sql, (goal, goal, focus, focus)):
+                yield TopicEvidence(target, direction, tuple(json.loads(tags or "[]")),
+                                    datetime.fromisoformat(stamp), verdict, code or "")
 
     def get(self, attempt_id: str) -> PracticeAttempt | None:
         with closing(sqlite3.connect(self.database)) as conn:

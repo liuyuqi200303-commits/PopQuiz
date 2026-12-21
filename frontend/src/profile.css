@@ -1,0 +1,38 @@
+.profile { padding-bottom: 36px; }
+.profile-heading, .profile-score { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.profile-summary { display: grid; grid-template-columns: repeat(3, 1fr); margin: 16px 0; text-align: center; }
+.profile-summary div { display: block; padding: 0; border-bottom: none; overflow-wrap: anywhere; }
+.profile-summary div + div { border-left: 1px solid var(--line); }
+.profile-summary dt, .profile-details p, .profile-row small { color: var(--muted); font-size: .875rem; }
+.profile-summary dd { margin: 5px 0 0; font-size: clamp(1.2rem, 4vw, 2rem); font-weight: 700; }
+.profile-summary div:last-child dd { color: var(--blue); }
+.profile-heading input { width: min(100%, 290px); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.profile-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.profile-filters button { padding: 7px 12px; }
+.profile-filters button[aria-pressed="true"] { background: var(--blue); color: white; border-color: var(--blue); }
+.profile-details p { margin-top: 16px; line-height: 1.7; }
+.profile-details ul { padding: 0; margin: 16px 0 0; list-style: none; }
+.profile-row {
+  --level: var(--muted);
+  display: grid;
+  grid-template-columns: 1fr 1.1fr .65fr auto;
+  gap: 24px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+  overflow-wrap: anywhere;
+}
+.profile-row[data-level="weak"] { --level: #b43732; }
+.profile-row[data-level="developing"] { --level: #925500; }
+.profile-row[data-level="proficient"] { --level: #08705b; }
+.profile-row small { display: block; margin-top: 4px; line-height: 1.6; }
+.profile-score { font-size: .875rem; gap: 4px; }
+.profile-score span:first-child { color: var(--level); font-weight: bold; }
+.profile-track { background: #edf1fa; height: 7px; margin-top: 9px; border-radius: 6px; }
+.profile-track div { background: var(--level); height: 100%; border-radius: inherit; }
+@media (max-width: 760px) {
+  .profile .profile-summary { padding: 16px 4px; }
+  .profile-summary dt { font-size: .75rem; }
+  .profile-row { grid-template-columns: 1fr auto; gap: 12px; }
+  .profile-row > div:nth-child(-n+2) { grid-column: 1 / -1; }
+}

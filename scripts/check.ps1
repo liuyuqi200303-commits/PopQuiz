@@ -17,7 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Python lint failed.' }
 
     Write-Host 'Offline evaluation baseline'
-    & $python -X utf8 -m unittest evals.test_evaluation evals.test_routing
+    & $python -X utf8 -m unittest evals.test_evaluation evals.test_routing evals.test_adaptive evals.test_adaptive_live
     if ($LASTEXITCODE -ne 0) { throw 'Offline evaluation checks failed.' }
 
     Write-Host 'TypeScript type check and production build'
@@ -25,7 +25,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
 
     Write-Host 'Frontend metrics tests'
-    & node --experimental-strip-types --test frontend/tests/runMetrics.test.mjs
+    & node --experimental-strip-types --test frontend/tests/runMetrics.test.mjs frontend/tests/profile.test.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Frontend metrics tests failed.' }
 
     Write-Host 'Offline regression tests'

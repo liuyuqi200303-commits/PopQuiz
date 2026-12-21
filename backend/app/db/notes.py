@@ -12,6 +12,25 @@ import sqlite3
 from backend.app.domain.notes import NoteChunk, NoteExcerpt, NoteSummary
 
 
+def _load_excerpts(conn: sqlite3.Connection, note_id: str | None = None) -> tuple[NoteExcerpt, ...]:
+    rows = conn.execute("""
+        SELECT n.id || ':' || e.position, n.name, e.heading, e.first_line, e.last_line, e.text, e.page
+        FROM note_excerpts e JOIN notes n ON n.id = e.note_id
+        WHERE ? IS NULL OR n.id = ?
+        ORDER BY n.rowid DESC, e.position
+    """, (note_id, note_id))
+    return tuple(NoteExcerpt(*row) for row in rows)
+
+
+def read_only_excerpts(database: Path) -> tuple[NoteExcerpt, ...]:
+    """外部检索不执行建库、迁移或向量缓存写入。"""
+    if not database.is_file():
+        return ()
+    uri = database.absolute().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=2)) as conn:
+        return _load_excerpts(conn)
+
+
 class NoteStore:
     def __init__(self, database: Path) -> None:
         self.database = database
@@ -72,13 +91,7 @@ class NoteStore:
 
     def excerpts(self, note_id: str | None = None) -> tuple[NoteExcerpt, ...]:
         with closing(self._connect()) as conn:
-            rows = conn.execute("""
-                SELECT n.id || ':' || e.position, n.name, e.heading, e.first_line, e.last_line, e.text, e.page
-                FROM note_excerpts e JOIN notes n ON n.id = e.note_id
-                WHERE ? IS NULL OR n.id = ?
-                ORDER BY n.rowid DESC, e.position
-            """, (note_id, note_id)).fetchall()
-        return tuple(NoteExcerpt(*row) for row in rows)
+            return _load_excerpts(conn, note_id)
 
     def embeddings(self, model_key: str) -> dict[str, list[float]]:
         with closing(self._connect()) as conn:

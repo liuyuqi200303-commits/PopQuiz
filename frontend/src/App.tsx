@@ -4,6 +4,8 @@ import { getSettings, revealQuestion, saveSettings, stopBackground, suggestDirec
 import type { ScheduleStatus, Settings } from "./api";
 import { DirectionPicker } from "./DirectionPicker";
 import { HistoryPage } from "./HistoryPage";
+import { ProfilePage } from "./ProfilePage";
+import { LearningPlan } from "./LearningPlan";
 import { FavoritesPage } from "./FavoritesPage";
 import { FlashcardBuilder } from "./FlashcardBuilder";
 import { NotesPage } from "./NotesPage";
@@ -30,7 +32,7 @@ export function App({ account, modelKey }: {
   account?: { username: string; logout: () => Promise<void> };
   modelKey: ReactNode;
 }) {
-  const [page, setPage] = useState<"settings" | "history" | "favorites" | "notes" | "runs">("settings");
+  const [page, setPage] = useState<"settings" | "history" | "profile" | "favorites" | "notes" | "runs">("settings");
   const [status, setStatus] = useState<ScheduleStatus | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -174,6 +176,8 @@ export function App({ account, modelKey }: {
             </button>
             <button aria-current={page === "history" ? "page" : undefined} onClick={() => setPage("history")}
                     disabled={status === null || closed}>学习历史</button>
+            <button aria-current={page === "profile" ? "page" : undefined} onClick={() => setPage("profile")}
+                    disabled={status === null || closed}>知识画像</button>
             <button aria-current={page === "favorites" ? "page" : undefined} onClick={() => setPage("favorites")}
                     disabled={status === null || closed}>收藏夹</button>
             <button aria-current={page === "notes" ? "page" : undefined} onClick={() => setPage("notes")}
@@ -191,6 +195,7 @@ export function App({ account, modelKey }: {
         {page === "notes" && <NotesPage />}
         {page === "favorites" && <FavoritesPage />}
         {page === "history" && <HistoryPage />}
+        {page === "profile" && <ProfilePage />}
         {page === "settings" && <>
         <section className="intro">
           <h1>练习设置</h1>
@@ -240,6 +245,15 @@ export function App({ account, modelKey }: {
                   onSelect={focus => { setCustom(false); change({ focus }); }}
                   onCustom={focus => { setCustom(true); change({ focus }); }}
                 />
+                {settings.daily_minutes !== undefined && <>
+                  <label className="daily-budget">每天练习
+                    <input type="number" required min={3} max={180} disabled={closed || busy}
+                           value={settings.daily_minutes || ""}
+                           onChange={event => change({ daily_minutes: Number(event.target.value) })} />
+                    分钟
+                  </label>
+                  <p className="budget-hint">按每题约 3 分钟估算。保存后更新今日计划，不限制弹题次数。</p>
+                </>}
                 </>}
                 {status?.fixed_interval_seconds != null && (
                   <p className="message">测试模式启用。题目就绪后倒计时 {status.fixed_interval_seconds} 秒，关闭当前弹窗后重新计时。</p>
@@ -292,6 +306,10 @@ export function App({ account, modelKey }: {
               {!account && <button className="secondary" onClick={exit} disabled={closed || !online}>退出后台</button>}
             </div>
             {windowError && <p className="error" role="alert">{windowError}</p>}
+            {online && !closed && status && needsDirection && status.settings.exercise_type === "standard"
+              && status.settings.goal && status.settings.focus && status.settings.daily_minutes &&
+              <LearningPlan answering={status.answer_window_open}
+                key={JSON.stringify([status.settings.goal, status.settings.focus, status.settings.daily_minutes])} />}
             <RuntimeStatus connected={online && !closed && status !== null} closed={closed}
                            codePractice={!account && skill?.presentation === "code"} shared={Boolean(account)} />
             {online && !closed && status && modelKey}

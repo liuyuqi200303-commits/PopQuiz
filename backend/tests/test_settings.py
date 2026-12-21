@@ -112,6 +112,8 @@ def test_web_settings_access_and_persistence() -> None:
             assert switched.raise_for_status().json()["settings"] == {**saved_code, "exercise_type": "standard"}
             assert client.put("/v1/settings", json=payload, headers={"Origin": "https://example.test"}).status_code == 403
             assert client.put("/v1/settings", json={**payload, "max_minutes": 2}).status_code == 422
+            for minutes in (2, 181, 3.5, True):
+                assert client.put("/v1/settings", json={**payload, "daily_minutes": minutes}).status_code == 422
             assert client.put("/v1/settings", json={**payload, "goal": "", "enabled": True}).status_code == 422
             assert client.put("/v1/settings", json={**payload, "focus": "", "enabled": True}).status_code == 422
             directions = client.post("/v1/settings/directions", json={"goal": "雅思"})
@@ -121,9 +123,10 @@ def test_web_settings_access_and_persistence() -> None:
             assert model.goals == [] and model.recommended == ["雅思", "无效推荐"]
             assert client.post("/v1/settings/show-question").status_code == 409
             assert client.put("/v1/settings", json=payload).json()["settings"] == {
-                **payload, "hybrid_retrieval": False, "exercise_type": "standard", "code_topic": "random",
+                **payload, "hybrid_retrieval": False, "exercise_type": "standard", "code_topic": "random", "daily_minutes": 15,
             }
             payload["hybrid_retrieval"] = True
+            payload["daily_minutes"] = 30
             response = client.put("/v1/settings", json=payload)
             assert response.status_code == 200 and response.json()["settings"] == {
                 **payload, "exercise_type": "standard", "code_topic": "random",
@@ -131,7 +134,7 @@ def test_web_settings_access_and_persistence() -> None:
             assert client.post("/v1/settings/exit").status_code == 204
             assert exit_requested.is_set()
 
-        assert SettingsStore(database).load() == PracticeSettings("雅思", 3, 10, False, "口语", True)
+        assert SettingsStore(database).load() == PracticeSettings("雅思", 3, 10, False, "口语", True, daily_minutes=30)
 
 
 def test_fixed_ten_second_test_interval() -> None:

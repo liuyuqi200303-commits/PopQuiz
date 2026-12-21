@@ -7,6 +7,7 @@ export interface Settings {
   hybrid_retrieval?: boolean;
   exercise_type?: string;
   code_topic?: string;
+  daily_minutes?: number;
 }
 
 let browserAccount: string | null = null;
@@ -92,6 +93,21 @@ export async function getDesktopConnection(signal: AbortSignal): Promise<boolean
 
 export async function saveSettings(settings: Settings): Promise<ScheduleStatus> {
   return (await request("PUT", "", settings)).json();
+}
+
+export interface DailyPlan {
+  day: string;
+  goal: string;
+  focus: string;
+  daily_minutes: number;
+  target: number;
+  submitted: number;
+  remaining_review: { topic: string; difficulty: string; count: number }[];
+  remaining_general: number;
+}
+
+export async function getDailyPlan(signal: AbortSignal): Promise<DailyPlan | null> {
+  return (await request("GET", "/plan", undefined, signal)).json();
 }
 
 export async function stopBackground(): Promise<void> {

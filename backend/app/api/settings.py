@@ -1,6 +1,7 @@
 """本地设置页与提醒状态接口。"""
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from typing import Callable
@@ -16,11 +17,12 @@ from backend.app.db.notes import NoteStore
 from backend.app.domain.audit import AuditResult
 from backend.app.domain.code_bank import CODE_TOPICS
 from backend.app.domain.models import MAX_GOAL_LENGTH
-from backend.app.domain.settings import MAX_FOCUS_LENGTH, MAX_INTERVAL_MINUTES, PracticeSettings
+from backend.app.domain.settings import DEFAULT_DAILY_MINUTES, MAX_FOCUS_LENGTH, MAX_INTERVAL_MINUTES, PracticeSettings
 from backend.app.domain.skills import SKILLS, normalize_skill_id
 from backend.app.integrations.bailian import BailianReviewer, MissingKeyReviewer, ModelEnvironment
 from backend.app.integrations.python_sandbox import DockerEnvironment, inspect_docker
 from backend.app.services.practice import PracticeService
+from backend.app.services.learning_plan import DailyPlan, daily_plan
 from backend.app.services.favorites import FavoriteService
 from backend.app.services.scheduler import PracticeScheduler, ScheduleStatus
 
@@ -42,6 +44,7 @@ class SettingsInput(BaseModel):
     hybrid_retrieval: bool = False
     exercise_type: str = "standard"
     code_topic: str = "random"
+    daily_minutes: int = Field(default=DEFAULT_DAILY_MINUTES, ge=3, le=180, strict=True)
 
     @field_validator("code_topic")
     @classmethod
@@ -104,6 +107,12 @@ def settings_routes(
 
     if history is not None:
         router.include_router(history_routes(history, verify_session))
+
+        @router.get("/v1/settings/plan", dependencies=[Depends(verify_session)])
+        def read_plan(response: Response) -> DailyPlan | None:
+            response.headers["Cache-Control"] = "no-store"
+            return daily_plan(history, scheduler.status().settings, date.today())
+
         if favorites is not None:
             router.include_router(favorites_routes(favorites, history, verify_session))
     if notes is not None:

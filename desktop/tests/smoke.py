@@ -49,6 +49,9 @@ from backend.app.integrations.bailian import (
 from backend.tests.test_api import FakeModel, test_fastapi_routes, test_local_api_lifecycle
 from backend.tests.test_code_generation import test_checked_ai_code_questions_and_builtin_fallback
 from backend.tests.test_history import test_history_filters_delete_and_reload
+from backend.tests.test_knowledge_profile import test_knowledge_profile
+from backend.tests.test_adaptive_practice import test_adaptive_practice
+from backend.tests.test_learning_plan import test_daily_plan
 from backend.tests.test_notes import (
     test_notes_import_retrieval_and_citations, test_notes_rank_body_ahead_of_attribution,
     test_optional_hybrid_notes_caches_vectors_and_falls_back,
@@ -1799,6 +1802,9 @@ def main() -> None:
         test_fixed_ten_second_test_interval,
         test_local_model_key,
         test_history_filters_delete_and_reload,
+        test_knowledge_profile,
+        test_adaptive_practice,
+        test_daily_plan,
         test_notes_import_retrieval_and_citations,
         test_word_and_pdf_import_retrieval,
         test_verify_each_sourced_answer_before_enqueuing,

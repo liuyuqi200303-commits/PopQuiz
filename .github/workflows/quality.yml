@@ -38,3 +38,11 @@ jobs:
         run: npm ci --prefix frontend
       - name: Run quality checks
         run: ./scripts/check.ps1
+      - name: Test optional MCP notes server with a separate client
+        run: |
+          . ./scripts/project-temp.ps1
+          python -m venv .data/mcp-venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./.data/mcp-venv/Scripts/python.exe -m pip install -r backend/requirements-mcp.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./.data/mcp-venv/Scripts/python.exe -m unittest backend.tests.test_mcp_notes

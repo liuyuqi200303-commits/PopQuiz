@@ -7,6 +7,7 @@ from pydantic import AwareDatetime
 
 from backend.app.db.history import HistoryStore
 from backend.app.domain.history import HistoryPage
+from backend.app.services.knowledge_profile import KnowledgeProfile, knowledge_profile
 
 
 def history_routes(store: HistoryStore, verify_session: Callable) -> APIRouter:
@@ -25,6 +26,15 @@ def history_routes(store: HistoryStore, verify_session: Callable) -> APIRouter:
         return store.list(
             goal=goal.strip(), from_at=from_at, before_at=before_at, limit=limit, offset=offset,
         )
+
+    @router.get("/profile")
+    def profile(
+        response: Response,
+        goal: Annotated[str, Query(max_length=160)] = "",
+        focus: Annotated[str, Query(max_length=80)] = "",
+    ) -> KnowledgeProfile:
+        response.headers["Cache-Control"] = "no-store"
+        return knowledge_profile(store, goal.strip(), focus.strip())
 
     @router.delete("/{attempt_id}", status_code=204)
     def delete_attempt(attempt_id: str) -> Response:

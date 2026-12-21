@@ -10,13 +10,14 @@ from backend.app.main import create_app
 from backend.app.domain.audit import IndependentSolution
 from desktop.local_server import local_api
 from backend.app.domain.models import PracticeError, ReviewResult
-from backend.app.domain.history import LearningTools
+from backend.app.domain.history import LearningTools, PracticeTarget
 from backend.app.domain.notes import EvidenceIssues, SourceMaterial
 
 
 class FakeModel:
     def __init__(self) -> None:
         self.goals: list[str] = []
+        self.targets: list[list[PracticeTarget]] = []
         self.review_topics: list[tuple[str, ...]] = []
         self.reviews: list[tuple[str, str, str]] = []
         self.recommended: list[str] = []
@@ -45,7 +46,9 @@ class FakeModel:
 
     def generate_candidate_batch(
         self, goal: str, *, learning_tools: LearningTools | None = None,
+        targets: list[PracticeTarget] | None = None,
     ) -> str:
+        self.targets.append(targets or [])
         review_topics = learning_tools["get_weak_topics"]()["需要复习的技能"] if learning_tools else ()
         self.goals.append(goal)
         self.review_topics.append(review_topics)

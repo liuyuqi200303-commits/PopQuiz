@@ -2,12 +2,17 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Literal
+from typing import Callable, Literal, TypedDict
 
 from .models import Question, ReviewResult
 
 AttemptState = Literal["pending", "reviewed", "failed", "skipped"]
 LearningTools = dict[str, Callable[[], dict]]
+
+
+class PracticeTarget(TypedDict):
+    topic: str
+    difficulty: str
 
 
 @dataclass(frozen=True)
@@ -26,3 +31,13 @@ class PracticeAttempt:
 class HistoryPage:
     items: tuple[PracticeAttempt, ...]
     has_more: bool
+
+
+@dataclass(frozen=True)
+class TopicEvidence:
+    goal: str
+    focus: str
+    tags: tuple[str, ...]
+    created_at: datetime
+    objective_verdict: str | None
+    code_verdict: str

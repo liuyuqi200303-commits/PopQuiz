@@ -23,6 +23,10 @@ def test_shared_accounts_and_device_reminders() -> None:
             settings = "/v1/settings"
             notes = f"{settings}/notes"
             history = f"{settings}/history"
+            profile = f"{history}/profile"
+            plan = f"{settings}/plan"
+            assert device.get(plan).status_code == 401
+            assert device.get(profile).status_code == 401
             password = "offline-password-123"
             assert device.get(settings).status_code == 401
             assert device.get(notes).status_code == 401
@@ -51,6 +55,7 @@ def test_shared_accounts_and_device_reminders() -> None:
             for client, goal in ((alice, "Python 进程"), (bob, "英语词汇")):
                 client.put(settings, json={
                     "goal": goal, "focus": "练习", "enabled": True, "min_minutes": 1, "max_minutes": 1,
+                    "daily_minutes": 30 if client is alice else 15,
                 }).raise_for_status()
             assert alice.get(settings).json()["settings"]["goal"] == "Python 进程"
             assert bob.get(settings).json()["settings"]["goal"] == "英语词汇"
@@ -103,7 +108,22 @@ def test_shared_accounts_and_device_reminders() -> None:
             assert bob.delete(f"{history}/alice-attempt").status_code == 404
             alice.post("/v1/auth/login", json=credentials("alice")).raise_for_status()
             entry, = alice.get(history).json()["items"]
+            response = alice.get(plan).raise_for_status()
+            assert response.headers["cache-control"] == "no-store"
+            assert response.json()["target"] == 10 and response.json()["submitted"] == 1
+            other = bob.get(plan).raise_for_status().json()
+            assert other["target"] == 5 and other["submitted"] == 0
             assert entry["answer"] == "我的答案" and entry["state"] == "reviewed"
+            graded = {**attempt, "id": "profile-test", "state": "reviewed",
+                      "review": {"objective_verdict": "correct"}}
+            device.post("/v1/device/attempts", headers=alice_device, json=graded).raise_for_status()
+            response = alice.get(profile).raise_for_status()
+            assert response.headers["cache-control"] == "no-store"
+            assert response.json()["graded_attempts"] == 1 and "我的答案" not in response.text
+            assert bob.get(profile).json()["graded_attempts"] == 0
+            assert alice.get(profile, params={"focus": "其他"}).json()["topics"] == []
+            alice.delete(f"{history}/profile-test").raise_for_status()
+            assert alice.get(profile).json()["graded_attempts"] == 0
             assert alice.get(f"{settings}/device-status").json()["connected"]
             device.post("/v1/device/logout", headers=alice_device).raise_for_status()
             assert device.post("/v1/device/poll", headers=alice_device).status_code == 401

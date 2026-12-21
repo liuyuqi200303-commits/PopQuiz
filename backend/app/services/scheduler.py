@@ -1,7 +1,7 @@
 """在本地后端维护待练题、随机间隔与补题请求。"""
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 import math
 import os
@@ -93,7 +93,7 @@ class PracticeScheduler:
             self._paused = False
             before = self._settings
             self._settings = settings
-            if settings != before:
+            if settings != replace(before, daily_minutes=settings.daily_minutes):
                 self._due = None
             direction_changed = (
                 (settings.goal, settings.focus, settings.exercise_type) != (before.goal, before.focus, before.exercise_type)

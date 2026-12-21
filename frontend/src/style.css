@@ -64,6 +64,15 @@ button:hover:enabled { background: #1838a6; }
 .message { color: #205942; }
 .error { color: #a12b3c; }
 .status-panel h2 { font-size: 1rem; margin-bottom: 12px; }
+.daily-budget, .plan-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.budget-hint, .daily-plan small, .daily-plan span { color: var(--muted); font-size: .85rem; }
+.budget-hint { margin-top: 8px; line-height: 1.6; }
+.daily-plan { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; overflow-wrap: anywhere; line-height: 1.65; }
+.plan-title { justify-content: space-between; margin-block: 8px; }
+.plan-title h2 { margin: 0; }
+.plan-title button { padding: 5px 10px; }
+.daily-plan progress { display: block; width: 100%; height: 12px; accent-color: var(--blue); margin-bottom: 12px; }
+.daily-plan ul { margin: 5px 0 10px; padding-left: 20px; }
 .phase { color: #21449d; font-size: 1.24rem; }
 dl { margin-block: 18px; border-top: 1px solid var(--line); }
 dl div { display: flex; justify-content: space-between; gap: 10px; padding-block: 11px; border-bottom: 1px solid var(--line); }

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Callable, Literal, NotRequired, TypedDict
 
 
-from backend.app.domain.history import LearningTools
+from backend.app.domain.history import LearningTools, PracticeTarget
 from backend.app.domain.models import PracticeError
 from backend.app.domain.notes import EvidenceIssues, NoteExcerpt, SourceMaterial
 from backend.app.services.question_validation import inspect_note_candidates, parse_questions, validate_note_repairs
@@ -27,6 +27,7 @@ class GenerationInput(TypedDict):
 
 
 class GenerationUpdate(TypedDict, total=False):
+    targets: list[PracticeTarget]
     candidate_json: str
     candidates: list[dict]
     questions: list[dict]
@@ -66,6 +67,8 @@ def build_generation_workflow(
     search_notes: Callable[[str, str, bool], tuple[NoteExcerpt, ...]] | None = None,
     verify_sourced_answers: Callable[[dict[int, dict]], EvidenceIssues] | None = None,
     repair_sourced_answers: Callable[[dict[int, dict], EvidenceIssues, dict[str, SourceMaterial]], dict[int, dict]] | None = None,
+    *,
+    planner: Callable[[str, str], list[PracticeTarget]] | None = None,
 ):
     """生成候选题，并在引用笔记时核验依据和定向修复一次。"""
     try:
@@ -76,10 +79,16 @@ def build_generation_workflow(
             retryable=False,
         ) from exc
 
+    def plan(state: GenerationState) -> GenerationUpdate:
+        goal, focus = state.get("history_goal"), state.get("history_focus")
+        return {"targets": planner(goal, focus) if planner and goal and focus else []}
+
     def generate(state: GenerationState) -> GenerationUpdate:
         try:
             goal, focus = state.get("history_goal"), state.get("history_focus")
             options = {}
+            if state.get("targets"):
+                options["targets"] = state["targets"]
             if bind_learning_tools is not None and goal and focus:
                 options["learning_tools"] = bind_learning_tools(goal, focus)
             excerpts = search_notes(goal, focus, state.get("hybrid_retrieval", False)) if search_notes and goal and focus else ()
@@ -143,12 +152,14 @@ def build_generation_workflow(
 
     return (
         StateGraph(GenerationState, input_schema=GenerationInput)
+        .add_node("plan", plan)
         .add_node("generate", generate)
         .add_node("validate", lambda state: _validate_candidates(state, can_repair=repair_sourced_answers is not None))
         .add_node("verify_evidence", verify_evidence)
         .add_node("repair_evidence", repair_evidence)
         .add_node("recheck_evidence", lambda state: verify_evidence(state, repaired=True))
-        .add_edge(START, "generate")
+        .add_edge(START, "plan")
+        .add_edge("plan", "generate")
         .add_conditional_edges("generate", _after_generation, {"failed": END, "validate": "validate"})
         .add_conditional_edges("validate", after_validation, {"finish": END, "verify_evidence": "verify_evidence"})
         .add_conditional_edges("verify_evidence", lambda state: "repair_issues" in state and "error" not in state,

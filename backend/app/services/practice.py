@@ -15,7 +15,7 @@ from backend.app.db.flashcards import FlashcardStore
 from backend.app.db.notes import NoteStore
 from backend.app.domain.audit import AuditDecision, AuditResult, IndependentSolution
 from backend.app.domain.code_bank import CODE_EXERCISES, CODE_QUESTIONS, CODE_TOPIC_TAGS, CODE_TOPICS, CodeExercise
-from backend.app.domain.history import LearningTools
+from backend.app.domain.history import LearningTools, PracticeTarget
 from backend.app.domain.fill_blanks import FillAnswer
 from backend.app.domain.models import PracticeError, Question, ReviewResult
 from backend.app.domain.notes import Embedder, EvidenceIssues, NoteExcerpt, SourceMaterial
@@ -27,6 +27,7 @@ from backend.app.workflows.question_audit import build_question_audit
 from backend.app.workflows.reference_check import build_reference_check
 from backend.app.workflows.review import build_review_workflow
 
+from .adaptive_practice import matched_targets, plan_targets
 from .learning_memory import bind_learning_tools
 from .code_generation import CodeAuthor, generate_checked_code
 from .flashcards import FlashcardAuthor, generate_flashcards
@@ -43,6 +44,7 @@ class ModelGateway(CodeAuthor, FlashcardAuthor, Protocol):
 
     def generate_candidate_batch(
         self, goal: str, *, learning_tools: LearningTools | None = None,
+        targets: list[PracticeTarget] | None = None,
         note_sources: dict[str, NoteExcerpt] | None = None,
     ) -> str: ...
 
@@ -104,7 +106,11 @@ class PracticeService:
         retrieve = self._retrieve_notes if self.notes is not None else None
         verify_evidence = self.model.verify_sourced_answers if retrieve is not None else None
         repair_evidence = self.model.repair_sourced_answers if retrieve is not None else None
-        return build_generation_workflow(self.model.generate_candidate_batch, bind_tools, retrieve, verify_evidence, repair_evidence)
+        planner = partial(plan_targets, self.history) if self.history is not None else None
+        return build_generation_workflow(
+            self.model.generate_candidate_batch, bind_tools, retrieve, verify_evidence, repair_evidence,
+            planner=planner,
+        )
 
     def _retrieve_notes(self, goal: str, focus: str, hybrid: bool) -> tuple[NoteExcerpt, ...]:
         if self.notes is None:
@@ -164,6 +170,8 @@ class PracticeService:
                 raise PracticeError(error["message"], retryable=error["retryable"])
             questions = tuple(Question(**record) for record in state["questions"])
             task.detail = f"已生成 {len(questions)} 题"
+            if targets := state.get("targets"):
+                task.detail += f" · 自适应标签与难度命中 {matched_targets(targets, questions)}/{len(targets)}"
             return questions
 
     @cached_property

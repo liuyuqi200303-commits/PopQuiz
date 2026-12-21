@@ -5,6 +5,7 @@ from .skills import SKILLS, SkillSpec
 
 MAX_INTERVAL_MINUTES = 120
 MAX_FOCUS_LENGTH = 80
+DEFAULT_DAILY_MINUTES = 15
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,7 @@ class PracticeSettings:
     hybrid_retrieval: bool = False
     exercise_type: str = "standard"
     code_topic: str = "random"
+    daily_minutes: int = DEFAULT_DAILY_MINUTES
 
     @property
     def skill(self) -> SkillSpec:
