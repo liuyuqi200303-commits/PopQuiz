@@ -17,7 +17,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Python lint failed.' }
 
     Write-Host 'Offline evaluation baseline'
-    & $python -X utf8 -m unittest evals.test_evaluation evals.test_routing evals.test_adaptive evals.test_adaptive_live
+    & $python -X utf8 -m unittest discover -s evals -t .
     if ($LASTEXITCODE -ne 0) { throw 'Offline evaluation checks failed.' }
 
     Write-Host 'TypeScript type check and production build'

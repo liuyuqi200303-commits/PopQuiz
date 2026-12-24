@@ -632,7 +632,7 @@ class BailianReviewer:
 
         # 通过 extra_body 保留百炼的 max_tokens 参数名。
         extra_body = {"max_tokens": max_tokens}
-        if self.model == "qwen4-max" or self.model.startswith("qwen-plus"):
+        if self.model in ("qwen4-max", "deepseek-v4-flash-0731") or self.model.startswith("qwen-plus"):
             extra_body["enable_thinking"] = False
         try:
             with tracing_context(enabled=False):
