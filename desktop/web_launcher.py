@@ -27,6 +27,7 @@ from .launcher import enable_dpi_awareness
 from .local_server import local_api
 from .model_key import LocalModelKey
 from .tray import system_tray
+from .windows_exit import watch_uninstall
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_PORT = 8765
@@ -82,6 +83,7 @@ def main() -> None:
         ) as backend:
             desktop = BackgroundPractice(root, scheduler, backend, exit_requested, history, favorites, practice)
             with system_tray(desktop):
+                watch_uninstall(root, desktop.request_exit)
                 root.after(0, desktop.poll)
                 root.after(0, desktop.open_settings)
                 root.mainloop()

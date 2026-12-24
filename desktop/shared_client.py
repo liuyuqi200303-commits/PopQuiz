@@ -136,8 +136,11 @@ def validate_server_url(value: str) -> str:
 
 
 def main(url: str = "") -> None:
+    from .windows_exit import watch_uninstall
+
     enable_dpi_awareness()
     root = tk.Tk()
+    watch_uninstall(root, root.quit)
     root.withdraw()
     login = tk.Toplevel(root)
     login.title("连接 PopQuiz 共享站点")

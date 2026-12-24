@@ -64,13 +64,15 @@ flowchart TD
 
 ## Windows 安装包
 
-**[下载 v0.2.1 免安装 ZIP](https://github.com/liuyuqi200303-commits/PopQuiz/releases/download/v0.2.1/PopQuiz-Portable.zip)** · [Windows x64 安装包](https://github.com/liuyuqi200303-commits/PopQuiz/releases/download/v0.2.1/PopQuiz-Setup.exe)
+**[下载最新版免安装 ZIP](https://github.com/liuyuqi200303-commits/PopQuiz/releases/latest/download/PopQuiz-Portable.zip)** · [Windows x64 安装包](https://github.com/liuyuqi200303-commits/PopQuiz/releases/latest/download/PopQuiz-Setup.exe)
 
-本版新增本地计算、词义单选轻量核验和按需升级。网页「运行记录」可查看判分路径、模型调用次数和 Token 用量。开发者可复现[智能路由对照实验](#智能路由对照实验)，日常练习不会启动批量评测。
+v0.2.2 新增知识画像、自适应出题和每日学习计划，支持在卸载时关闭运行中的程序。网页「运行记录」可查看判分路径、模型调用次数和 Token 用量。开发者可复现[智能路由对照实验](#智能路由对照实验)，日常练习不会启动批量评测。
 
 推荐直接下载 ZIP 到 D 盘，完整解压到个人可写目录并双击 `PopQuiz.exe`，不要直接在压缩包内运行。安装程序默认使用 `D:\PopQuiz\用户名`，可以选择其他非 C 盘目录，不创建开始菜单或桌面快捷方式。在网页「个人模型密钥」填写百炼 API Key，选择练习类型、启用提醒并保存。可以用内置知识卡离线体验。Python 代码判题还需本机安装 Docker Desktop，并准备 `python:3.12-slim` 镜像。
 
 源码版和打包版均使用应用目录中的 `.data` 保存学习数据、临时文件和加密密钥。不要分享使用过的整个目录。卸载保留数据，若要删除密钥请先在设置页清除。操作系统、安装器、浏览器和 Docker 自行管理的记录与缓存不受应用控制。
+
+从 v0.2.2 安装包开始，卸载时如果当前安装目录的 PopQuiz 正在运行，卸载器会提示关闭程序。请先提交或另存未完成的答案。确认后后台和桌面客户端会收到退出通知，卸载器最多等待 15 秒。若退出超时，卸载中止，请处理仍打开的对话框后重试。旧版卸载器仍需先通过托盘菜单「退出 PopQuiz」或网页「退出后台」关闭程序。
 
 从旧安装版升级时，退出旧后台，备份原 `%LOCALAPPDATA%\PopQuiz\data`，再把其中的数据库复制到新程序旁的空 `.data` 目录，勿覆盖已有记录。旧版 Windows 凭据不会自动迁移，使用网页保存过密钥的用户需要重新配置。
 

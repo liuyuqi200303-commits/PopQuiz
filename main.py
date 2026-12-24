@@ -24,6 +24,9 @@ def main() -> int:
         if python.is_file():
             return subprocess.call([str(python), str(entry), *sys.argv[1:]])
 
+    from desktop.windows_exit import register_installation
+
+    register_installation()
     if len(sys.argv) in (2, 3) and sys.argv[1] == "--connect":
         from desktop.shared_client import main as connect
 
