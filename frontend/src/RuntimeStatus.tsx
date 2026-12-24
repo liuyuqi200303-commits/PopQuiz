@@ -80,7 +80,10 @@ export function RuntimeStatus({ connected, closed, codePractice, shared = false 
   return <section className="runtime" aria-label="运行环境">
     <h3>运行环境</h3>
     <p className="runtime-summary" role="status">{summary}</p>
-    {!connected && <p className="runtime-detail">{shared ? "请检查站点连接。" : <>在项目目录双击 <code>Start PopQuiz.cmd</code> 打开后台。</>}</p>}
+    {!connected && <p className="runtime-detail">{shared ? "请检查站点连接。" : <>
+      双击桌面的 PopQuiz 快捷方式重新启动。没有快捷方式时，双击程序目录里的 <code>PopQuiz.exe</code>。
+      源码版请双击 <code>Start PopQuiz.cmd</code>。
+    </>}</p>}
     {connected && <>
       <details>
         <summary>检查详情</summary>

@@ -31,7 +31,7 @@ def main():
     folder = ROOT / "build" / ("卸载测试 " + uuid4().hex[:8])
     folder.mkdir()
     with httpx.Client(base_url="http://127.0.0.1:8765", trust_env=False, timeout=2) as client:
-        subprocess.run([ROOT / "dist/PopQuiz-Setup.exe", *SILENT, f"/DIR={folder}"],
+        subprocess.run([ROOT / "dist/PopQuiz-Setup.exe", *SILENT, "/MERGETASKS=!desktopicon", f"/DIR={folder}"],
                        timeout=120, check=True)
         exe = folder / "PopQuiz.exe"
         uninstall, = folder.glob("unins*.exe")

@@ -1,8 +1,8 @@
 [Setup]
 AppId=PopQuiz.Desktop
 AppName=PopQuiz
-AppVersion=0.2.2
-VersionInfoVersion=0.2.2.0
+AppVersion=0.2.3
+VersionInfoVersion=0.2.3.0
 DefaultDirName=D:\PopQuiz\{username}
 UsePreviousAppDir=no
 DisableDirPage=no
@@ -17,6 +17,12 @@ UninstallDisplayIcon={app}\PopQuiz.exe
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Icons]
+Name: "{userdesktop}\PopQuiz"; Filename: "{app}\PopQuiz.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Files]
 Source: "..\dist\PopQuiz\*"; DestDir: "{app}"; Excludes: ".data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
